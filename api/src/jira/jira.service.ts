@@ -21,8 +21,8 @@ export interface WorklogInput {
 /**
  * Jira Cloud REST v3 with an API token (Basic auth).
  * Errors come back as 502 { code, message } so the browser never mistakes them for "session expired".
- *   code jira_auth      → token wrong/expired (401/403)
- *   code jira_error     → Jira refused the request (other 4xx)
+ *   code jira_auth      → token wrong/expired (401)
+ *   code jira_error     → Jira refused the request (other 4xx, incl. 403 no permission)
  *   code upstream_error → Jira down / network — the write may or may not have happened
  */
 @Injectable()
@@ -65,7 +65,8 @@ export class JiraService {
     if (!r.ok) {
       const msg =
         [...(body?.errorMessages || []), ...Object.values(body?.errors || {})].join('; ') || text.slice(0, 300) || r.statusText;
-      const code = r.status === 401 || r.status === 403 ? 'jira_auth' : r.status >= 500 ? 'upstream_error' : 'jira_error';
+      // 403 is usually "no permission on this issue", not a bad token — let Jira's message through.
+      const code = r.status === 401 ? 'jira_auth' : r.status >= 500 ? 'upstream_error' : 'jira_error';
       throw new HttpException({ code, message: `Jira ${r.status}: ${msg}` }, 502);
     }
     return body as T;
@@ -94,8 +95,11 @@ export class JiraService {
   async worklogs(key: string, startedAfter?: string, startedBefore?: string) {
     if (!KEY.test(key)) throw new BadRequestException('bad issue key');
     const q = new URLSearchParams({ maxResults: '5000' });
-    if (startedAfter && NUM.test(startedAfter)) q.set('startedAfter', startedAfter);
-    if (startedBefore && NUM.test(startedBefore)) q.set('startedBefore', startedBefore);
+    for (const [k, v] of [['startedAfter', startedAfter], ['startedBefore', startedBefore]] as const) {
+      if (v == null || v === '') continue;
+      if (!NUM.test(v)) throw new BadRequestException(`${k} must be epoch ms`);
+      q.set(k, v);
+    }
     const r = await this.call<{ worklogs?: any[] }>(`/rest/api/3/issue/${key}/worklog?${q}`);
     return { worklogs: r.worklogs || [] };
   }

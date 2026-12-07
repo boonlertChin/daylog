@@ -148,10 +148,10 @@ button:disabled{opacity:.5;cursor:default}
     <form id="fE" hidden>
       <input class="w2" name="date" type="date" required aria-label="วันที่">
       <input name="start" type="time" aria-label="เวลาเริ่ม">
-      <input name="hours" type="number" step="0.25" min="0" placeholder="ชม." required aria-label="ชั่วโมง">
+      <input name="hours" type="number" step="0.25" min="0.25" placeholder="ชม." required aria-label="ชั่วโมง">
       <select class="w2" name="cat" aria-label="หมวด"><option value="meeting">Meeting</option><option value="dev">Dev</option><option value="poc">POC / Presales</option><option value="internal">Internal</option><option value="travel">เดินทาง</option></select>
       <input class="w4" name="title" placeholder="ทำอะไร" required aria-label="ชื่อรายการ">
-      <input name="project" placeholder="Project" aria-label="โปรเจกต์">
+      <input name="project" placeholder="Project" aria-label="โปรเจกต์" list="projList">
       <input name="jira" placeholder="FF2U-123" aria-label="Jira key">
       <button class="w6" type="submit">บันทึก</button>
     </form>
@@ -331,6 +331,7 @@ async function pushJira(e,hrs,start){
   }catch(err){
     const c=err&&err.code;
     if(c==='server_unavailable'||c==='upstream_error')syncMsg[e.id]={ok:false,t:'ไม่แน่ใจว่าส่งสำเร็จไหม — เช็คใน Jira ก่อนกดซ้ำ'};
+    else if(c==='jira_auth')syncMsg[e.id]={ok:false,t:'Jira token ใช้ไม่ได้หรือหมดอายุ — แก้ใน api/.env แล้ว restart'};
     else syncMsg[e.id]={ok:false,t:'ส่งเข้า Jira ไม่สำเร็จ: '+((err&&err.message)||c||'')};
     try{await db.doc('entries/'+e.id).update({hours:hrs,start,jiraSynced:c==='not_found'?true:false})}catch(_){}
   }
@@ -368,7 +369,7 @@ function toast(msg,undo){$('#toastT').textContent=msg;undoFn=undo;const t=$('#to
 $('#toastU').onclick=()=>{const f=undoFn;undoFn=null;$('#toast').style.display='none';if(f)write(f)};
 function renderClosed(){
   try{$('#projList').innerHTML=[...new Set(E.map(e=>e.project).filter(Boolean))].sort().map(p=>`<option value="${esc(p)}">`).join('')}catch(e){}
-  const c=T.filter(t=>t.status==='done').sort((a,b)=>(b.doneDate||'').localeCompare(a.doneDate||'')).slice(0,30);
+  const c=T.filter(t=>t.status==='done').sort((a,b)=>(b.doneDate||'').localeCompare(a.doneDate||''));
   $('#closedN').textContent=c.length;
   $('#closed').innerHTML=c.length?c.map(t=>`<li><div><div>${esc(t.title)}</div><div class="sub">${t.jira?`<span class="tag jira">${esc(t.jira)}</span>`:''}${t.jiraStatus?`<span class="tag">${esc(t.jiraStatus)}</span>`:''}${t.doneDate?`<span class="tag">ปิดเมื่อ ${esc(fmtDay(t.doneDate))}</span>`:''}</div><div class="acts"><button data-restore="${esc(t.id)}">คืนคิว</button></div></div><span class="h">${t.jira?h(loggedAll(t))+' ชม.':''}</span></li>`).join(''):'<li class="empty" style="display:block">ไม่มี</li>';
 }
@@ -458,6 +459,7 @@ const say=t=>$('#status').textContent=t;
 async function write(fn){if(!db){say('บันทึกไม่ได้ — ฐานข้อมูลยังไม่พร้อม');return}try{await fn()}catch(e){say('บันทึกไม่สำเร็จ: '+(e&&e.code||'error'))}}
 $('#fE').onsubmit=ev=>{ev.preventDefault();const f=ev.target,v=Object.fromEntries(new FormData(f));
   const doc={date:v.date,start:v.start||'',hours:+v.hours,title:v.title.trim(),cat:v.cat,project:v.project.trim(),jira:v.jira.trim().toUpperCase(),jiraSynced:false};
+  if(!(doc.hours>0)||!doc.title)return;
   write(()=>db.collection('entries').add(doc)).then(()=>{f.reset();f.elements.date.value=sel;f.hidden=true})};
 $('#fT').onsubmit=ev=>{ev.preventDefault();const f=ev.target,v=Object.fromEntries(new FormData(f));
   const doc={title:v.title.trim(),est:+v.est,due:v.due||'',pri:+v.pri,project:v.project.trim(),jira:v.jira.trim().toUpperCase(),status:'todo',plan:''};
@@ -482,7 +484,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
     write(()=>db.doc('tasks/'+d.plan).set(body(t,{res:Object.assign(resOf(t),{[sel]:v}),est:v,plan:''})))}
   if(d.unplan){const t=T.find(x=>x.id===d.unplan);const r=resOf(t);delete r[sel];write(()=>db.doc('tasks/'+d.unplan).set(body(t,{res:r,plan:''})))}
   if(d.done){const t=T.find(x=>x.id===d.done);const verb=t&&t.jira?'ซ่อน':'ปิดงาน';
-    write(()=>db.doc('tasks/'+d.done).update({status:'done',doneDate:sel,keepOpen:false})).then(()=>toast(`${verb}แล้ว: ${(t&&(t.jira||t.title))||''}`,()=>db.doc('tasks/'+d.done).update({status:'todo',doneDate:'',keepOpen:true})))}
+    const prev={status:'todo',doneDate:(t&&t.doneDate)||'',keepOpen:!!(t&&t.keepOpen)};
+    write(()=>db.doc('tasks/'+d.done).update({status:'done',doneDate:sel,keepOpen:false})).then(()=>toast(`${verb}แล้ว: ${(t&&(t.jira||t.title))||''}`,()=>db.doc('tasks/'+d.done).update(prev)))}
   if(d.res){const i=J.find(x=>x.key===d.res);if(!i)return;const sel2=document.querySelector(`select[data-hrs="${CSS.escape(d.res)}"]`);const est=+(sel2&&sel2.value)||1;
     const old=T.find(x=>x.id===d.res);
     write(()=>db.doc('tasks/'+d.res).set({title:i.summary,est,due:i.due||'',pri:old?.pri||2,project:'FF2U',jira:i.key,status:'todo',plan:'',res:Object.assign(old?resOf(old):{},{[sel]:est}),jiraStatus:i.status,source:'jira'}));}
