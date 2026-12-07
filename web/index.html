@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timesheet วันนี้</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm work tool, a transit-board for one person's day; terse, factual.
+   IDEA: a departure board — today's capacity gauge, then the timetable of what ran and what's queued.
+   PICTURE: the day gauge (8h bar split meeting / work / planned / free) large at top.
+   COLOUR and TYPE: deep green #00463c field, lime-white #e6f5c8, coral #ff6f59 for over-capacity; Inter Tight + Inter + Plex Thai.
+   LAYOUT: green band = date nav + gauge + verdict; below: timeline | queue; then week grid. Stacks under 900px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#14201c,#e7efe9);--mute:light-dark(#5b6b65,#9db0a8);
+--line:light-dark(#dfe6e2,#26322e);--card:light-dark(#f5f8f6,#16201c);
+--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;
+--meet:#4fc1a6;--work:#e6f5c8;--plan:#9ad1ff;--free:rgba(230,245,200,.14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Inter Tight","IBM Plex Sans Thai",sans-serif}
+.band{padding:clamp(22px,4vw,48px) max(5vw,16px)}
+.top{background:var(--g);color:var(--lime)}
+.wrap{max-width:1240px;margin:0 auto}
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.nav h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+.nav .ctl{display:flex;gap:6px;flex-wrap:wrap}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.top button{background:rgba(255,255,255,.08);border-color:rgba(230,245,200,.3);color:var(--lime)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.gauge{margin-top:22px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:end}
+.bar{display:flex;height:64px;border-radius:12px;overflow:hidden;background:var(--free);position:relative}
+.bar span{height:100%;transition:width .4s}
+.bar .m{background:var(--meet)}.bar .w{background:var(--work)}.bar .p{background:repeating-linear-gradient(135deg,var(--plan) 0 8px,#7fbef0 8px 16px)}.bar .o{background:var(--coral)}
+.verdict{text-align:right}
+.verdict .num{font-size:clamp(40px,7vw,64px);font-weight:800;line-height:1;white-space:nowrap}
+.verdict small{display:block;font-size:14px;opacity:.85}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.over .verdict .num{color:var(--coral)}
+.cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px}
+h2{font-size:22px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
+.list .t{font-family:"Inter Tight";font-weight:700;font-size:20px;white-space:nowrap}
+.list .h{font-weight:600;white-space:nowrap;text-align:right}
+.list .sub{font-size:13px;color:var(--mute)}
+.list li.nc{opacity:.55}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);margin-right:4px;white-space:nowrap}
+.tag.jira{border-color:#2f7cf6;color:#2f7cf6}.tag.ok{border-color:var(--meet);color:var(--meet)}.tag.due{border-color:var(--coral);color:var(--coral)}
+.q li{grid-template-columns:minmax(0,1fr) auto}
+.acts{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.acts button{min-height:34px;padding:0 10px;font-size:13px}
+.empty{color:var(--mute);padding:16px 0}
+form{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+form input,form select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+form .w2{grid-column:span 2}form .w4{grid-column:span 4}form .w6{grid-column:1/-1}
+form[hidden]{display:none}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+tfoot td{font-weight:700}tr.today th,td.today{background:var(--card)}
+td.full{color:var(--coral)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.status{font-size:14px;opacity:.85;margin-top:8px;min-height:1.4em}
+.wk{background:light-dark(#dcebe0,#12231d);border-top:4px solid var(--g)}
+.wk th,.wk td{border-bottom-color:light-dark(#bcd3c3,#25392f)}
+.wk tr.today th,.wk td.today,.wk th.today{background:light-dark(#c6dfcd,#1b3329)}
+.wk tfoot td{background:light-dark(#cfe3d5,#172c24)}
+.wk .note{color:light-dark(#40564b,#9db0a8)}
+.list li.used{opacity:.5;background:light-dark(#f1f3f2,#1a1f1d)}.list li.used>div>div:first-child{text-decoration:line-through;text-decoration-color:var(--mute)}.list li.used .h{color:var(--mute)}
+.list li.carry{border-left:3px solid var(--coral);padding-left:10px}
+button:disabled{opacity:.5;cursor:default}
+.top button.jump{background:var(--lime);color:var(--g);border-color:var(--lime);font-weight:600}
+.top.other{background:#1f3a52}
+.wk tr.pl td{font-weight:500;background:light-dark(#e4efe7,#14271f);color:light-dark(#2f4a3c,#b9cdc2)}
+.wk tr.pl.tot td{font-weight:700;color:var(--ink);border-top:2px solid light-dark(#9fbfaa,#2e4a3d)}
+.wk tfoot tr:first-child td{font-weight:700}
+.wk td.full{color:var(--coral)!important}
+.seg{display:inline-flex;border:1px solid light-dark(#9fbfaa,#2e4a3d);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:36px;font-size:14px;background:transparent}
+.seg button.on{background:var(--g);color:var(--lime)}
+.rsv{color:#2f7cf6;font-weight:600}
+.ct{display:inline-block;max-width:38ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;font-size:14px}
+.dgrid[hidden],#weekTbl[hidden]{display:none!important}
+.dgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.dcol{background:light-dark(#f4f9f5,#16261f);border:1px solid light-dark(#bcd3c3,#25392f);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.dcol.sel{outline:2px solid var(--g)}.dcol.over{border-color:var(--coral)}
+.dcol header{display:flex;justify-content:space-between;align-items:baseline;font-size:15px}.dcol header span{font-size:13px;color:var(--mute);white-space:nowrap}
+.dcol.over header span{color:var(--coral);font-weight:600}
+.dbar{display:flex;height:6px;border-radius:3px;background:light-dark(#dbe6df,#22362d);overflow:hidden}.dbar i{background:var(--g)}.dbar i.r{background:#7fbef0}
+.chip{border-radius:8px;padding:6px 8px;font-size:13px;line-height:1.35;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;background:light-dark(#fff,#1c2f27);border-left:3px solid var(--line)}
+.chip.work{border-left-color:#2f7cf6}.chip.meet{border-left-color:var(--meet)}.chip.res{border:1px dashed #2f7cf6;border-left-width:3px;background:light-dark(#eef5ff,#162536)}
+.chip b{color:#2f7cf6;font-weight:600}.chip .hr{font-weight:600;white-space:nowrap}
+.ct2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dcol footer{margin-top:auto;font-size:13px;color:var(--mute);padding-top:4px;border-top:1px solid light-dark(#d4e3d9,#25392f)}
+.nav2{min-height:36px;padding:0 10px}
+.cap{font-size:11px;color:var(--mute);font-weight:400;margin-left:1px}
+.mh{font-size:13px;color:var(--mute);padding:0 4px}
+.dgrid:has(.mini){grid-template-columns:repeat(5,minmax(0,1fr))}
+.dcol.mini{padding:8px;gap:4px;cursor:pointer;min-height:150px}.dcol.mini .chip{font-size:12px;padding:4px 6px}.dcol.mini .ct2{-webkit-line-clamp:1}
+.more{font-size:12px;color:var(--mute);padding-left:4px}
+.efm{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.efm input,.efm select{min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:14px;padding:0 8px;width:100%}
+.efm .w{grid-column:1/-1}.efm .ea{grid-column:1/-1;display:flex;gap:6px}.efm .ea button{min-height:38px;font-size:14px}
+@media(max-width:600px){.efm{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rc{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.ra{display:flex;gap:4px}.ra button{min-height:32px;min-width:36px;padding:0 8px;font-size:13px}
+.top.band{padding-top:clamp(14px,2vw,24px);padding-bottom:clamp(12px,1.6vw,20px)}
+.top .nav h1{font-size:clamp(24px,3vw,34px)}
+.top .nav button{min-height:38px}
+.top .gauge{margin-top:12px;gap:14px}
+.top .bar{height:40px;border-radius:10px}
+.top .verdict .num{font-size:clamp(30px,4.5vw,46px)}
+.top .legend{margin-top:6px}
+.top .status{margin-top:4px;min-height:0}
+@media(max-width:900px){.dgrid:has(.mini){grid-template-columns:repeat(5,minmax(120px,1fr));overflow-x:auto}.mh{display:block}}
+@media(max-width:900px){.dgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.gauge{grid-template-columns:minmax(0,1fr)}.verdict{text-align:left}form{grid-template-columns:repeat(2,minmax(0,1fr))}form .w4{grid-column:1/-1}table{font-size:13px}th,td{padding:8px 6px}}
+@media(prefers-reduced-motion:reduce){.bar span{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top" id="top"><div class="wrap">
+  <div class="nav">
+    <h1 id="dayTitle">วันนี้</h1>
+    <div class="ctl"><button id="prev" aria-label="วันก่อนหน้า">‹</button><button id="today">วันนี้</button><button id="next" aria-label="วันถัดไป">›</button></div>
+  </div>
+  <div class="gauge">
+    <div><div class="bar" id="bar" role="img" aria-label="ภาระงานวันนี้"></div>
+      <div class="legend"><span><i style="background:var(--meet)"></i>Meeting <b id="lgM">0</b></span><span><i style="background:var(--work)"></i>งานที่ลงแล้ว <b id="lgW">0</b></span><span><i style="background:var(--plan)"></i>วางแผนไว้ <b id="lgP">0</b></span><span><i style="background:var(--free);outline:1px solid rgba(230,245,200,.4)"></i>ว่าง</span></div>
+    </div>
+    <div class="verdict"><div class="num" id="free">–</div><small id="freeLbl">ชม. ที่ยังรับงานได้ (จาก 8 ชม.)</small></div>
+  </div>
+  <div class="status" id="status">กำลังโหลด…</div>
+</div></header>
+<div id="toast" role="status" aria-live="polite" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#14201c;color:#e6f5c8;padding:10px 14px;border-radius:12px;display:none;gap:10px;align-items:center;z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:calc(100vw - 24px)"><span id="toastT"></span><button id="toastU" style="background:#e6f5c8;color:#00463c;border:0;min-height:36px">เลิกทำ</button></div>
+
+<main class="band"><div class="wrap cols">
+  <section>
+    <h2>ลงเวลาแล้ว <button id="addE">+ เพิ่ม</button></h2>
+    <ul class="list" id="entries"></ul>
+    <form id="fE" hidden>
+      <input class="w2" name="date" type="date" required aria-label="วันที่">
+      <input name="start" type="time" aria-label="เวลาเริ่ม">
+      <input name="hours" type="number" step="0.25" min="0" placeholder="ชม." required aria-label="ชั่วโมง">
+      <select class="w2" name="cat" aria-label="หมวด"><option value="meeting">Meeting</option><option value="dev">Dev</option><option value="poc">POC / Presales</option><option value="internal">Internal</option><option value="travel">เดินทาง</option></select>
+      <input class="w4" name="title" placeholder="ทำอะไร" required aria-label="ชื่อรายการ">
+      <input name="project" placeholder="Project" aria-label="โปรเจกต์">
+      <input name="jira" placeholder="FF2U-123" aria-label="Jira key">
+      <button class="w6" type="submit">บันทึก</button>
+    </form>
+  </section>
+  <section>
+    <h2>คิวงาน <span style="display:flex;gap:6px"><button id="pull">ดึงจาก Jira</button><button id="addT">+ งาน</button></span></h2>
+    <div style="display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin:-4px 0 4px"><label class="note" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="incTodo"> รวมการ์ด To Do</label><span class="note" id="jstat" style="margin:0"></span></div>
+    <ul class="list q" id="queue"></ul>
+    <details id="closedBox" style="margin-top:10px"><summary class="note" style="cursor:pointer;min-height:44px;display:flex;align-items:center">งานที่ปิด/ซ่อนแล้ว (<span id="closedN">0</span>) — กดเพื่อดูและคืนคิว</summary><ul class="list q" id="closed"></ul></details>
+    <form id="fT" hidden>
+      <input class="w4" name="title" placeholder="งานอะไร" required aria-label="ชื่องาน">
+      <input class="w2" name="est" type="number" step="0.5" min="0" placeholder="ประมาณ ชม." required aria-label="ชั่วโมงที่ประมาณ">
+      <input class="w2" name="due" type="date" aria-label="กำหนดเสร็จ">
+      <select class="w2" name="pri" aria-label="ความสำคัญ"><option value="1">ด่วน</option><option value="2" selected>ปกติ</option><option value="3">รอได้</option></select>
+      <input name="project" placeholder="Project" aria-label="โปรเจกต์">
+      <input name="jira" placeholder="FF2U-123" aria-label="Jira key">
+      <button class="w6" type="submit">เพิ่มเข้าคิว</button>
+    </form>
+  </section>
+</div></main>
+<datalist id="projList"></datalist>
+
+<section class="band wk"><div class="wrap">
+  <h2 style="flex-wrap:wrap"><span style="display:flex;align-items:center;gap:6px"><button class="nav2" data-shift="-1" aria-label="ก่อนหน้า">‹</button><span id="weekTitle">สัปดาห์นี้</span><button class="nav2" data-shift="1" aria-label="ถัดไป">›</button></span><span style="display:flex;gap:8px;flex-wrap:wrap"><span class="seg" role="tablist"><button data-rng="week" role="tab">สัปดาห์</button><button data-rng="month" role="tab">เดือน</button></span><span class="seg" role="tablist"><button data-wv="proj" role="tab">ตามโปรเจกต์</button><button data-wv="card" role="tab">ตามการ์ด</button><button data-wv="day" role="tab">รายวัน</button></span></span></h2>
+  <div class="scroll" id="weekTbl"><table id="week"></table></div>
+  <div class="dgrid" id="weekDay" hidden></div>
+  <p class="note" id="sync"></p>
+  <p class="note">ต้นแบบ · ข้อมูลเก็บในฐานข้อมูลของ artifact นี้ · worklog ที่ลงใน Jira ดึงเข้ามาได้ด้วยปุ่ม "ดึงจาก Jira" · การจองจะถูกหักเมื่อมี worklog ของการ์ดนั้นในวันเดียวกัน</p>
+</div></section>
+
+<script src="/runtime-shim.js"></script>
+<script>
+{
+const CAP=8, $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
+const monday=s=>{const d=parse(s);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return iso(d)};
+const DAYS=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
+const fmtDay=s=>{const d=parse(s);return DAYS[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)};
+const h=n=>{n=Math.round(n*100)/100;return(n%1?n.toFixed(n*4%1?2:1):String(n))};
+const CATS={meeting:'Meeting',dev:'Dev',poc:'POC',internal:'Internal',travel:'เดินทาง'};
+let sel=iso(new Date()), E=[], T=[], db=null;
+try{const s=location.hash.slice(1);if(/^d\d{4}-\d\d-\d\d$/.test(s))sel=s.slice(1)}catch(e){}
+const DW=()=>sel===iso(new Date())?'วันนี้':' '+fmtDay(sel);
+const counted=e=>true;
+const resOf=t=>{const r=Object.assign({},t.res||{});if(t.plan&&r[t.plan]===undefined)r[t.plan]=+t.est||0;return r};
+const estOn=(t,d=sel)=>+(resOf(t)[d]||0);
+const isToday=t=>estOn(t)>0;
+const loggedOn=(t,d=sel)=>t.jira?E.filter(e=>e.jira===t.jira&&e.date===d&&counted(e)).reduce((s,e)=>s+(+e.hours||0),0):0;
+const loggedAll=t=>t.jira?E.filter(e=>e.jira===t.jira&&counted(e)).reduce((s,e)=>s+(+e.hours||0),0):0;
+const left=t=>Math.max(0,estOn(t)-loggedOn(t));
+const isUsed=t=>isToday(t)&&!!t.jira&&loggedOn(t)>=estOn(t);
+const body=(t,o)=>{const b=JSON.parse(JSON.stringify(Object.assign({},t,o)));delete b.id;return b};
+const carryFrom=t=>{if(isToday(t))return'';const ds=Object.keys(resOf(t)).filter(d=>d<sel&&resOf(t)[d]>0).sort();return ds.length?ds[ds.length-1]:''};
+let wv='proj',rng='week';try{wv=localStorage.getItem('ts_wv')||'proj';rng=localStorage.getItem('ts_rng')||'week'}catch(e){}
+let J=[], jMsg='', editId=null, logId=null; const syncMsg={};
+
+function render(){
+  const isNow=sel===iso(new Date());
+  $('#dayTitle').textContent=fmtDay(sel)+(isNow?' · วันนี้':'');
+  const tb=$('#today');tb.textContent=isNow?'วันนี้':'กลับวันนี้';tb.title=isNow?'':'กดเพื่อกลับวันนี้ ('+fmtDay(iso(new Date()))+')';tb.setAttribute('aria-label',isNow?'วันนี้':'กลับวันนี้');tb.disabled=isNow;tb.classList.toggle('jump',!isNow);
+  $('#top').classList.toggle('other',!isNow);
+  const day=E.filter(e=>e.date===sel).sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'));
+  const m=day.filter(e=>counted(e)&&e.cat==='meeting').reduce((s,e)=>s+(+e.hours||0),0);
+  const w=day.filter(e=>counted(e)&&e.cat!=='meeting').reduce((s,e)=>s+(+e.hours||0),0);
+  const p=T.filter(t=>t.status!=='done'&&isToday(t)).reduce((s,t)=>s+left(t),0);
+  const used=m+w+p, free=CAP-used, scale=Math.max(CAP,used);
+  const pc=v=>(v/scale*100)+'%';
+  $('#bar').innerHTML=`<span class="m" style="width:${pc(m)}"></span><span class="w" style="width:${pc(w)}"></span><span class="p" style="width:${pc(p)}"></span>`;
+  $('#lgM').textContent=h(m);$('#lgW').textContent=h(w);$('#lgP').textContent=h(p);
+  $('#free').textContent=free>=0?h(free)+' ชม.':'เกิน '+h(-free);
+  $('#freeLbl').textContent=free>=0?(isNow?'ยังรับงานได้':'ว่าง '+fmtDay(sel))+' (จาก '+CAP+' ชม.)':'ชม. — '+(isNow?'วันนี้':fmtDay(sel))+' เต็มแล้ว';
+  $('#top').classList.toggle('over',free<0);
+  $('#entries').innerHTML=day.length?day.map(e=>`<li class="${counted(e)?'':'nc'}"><span class="t">${esc(e.start||'–')}</span><div><div>${esc(e.title)}</div><div class="sub"><span class="tag">${esc(CATS[e.cat]||e.cat)}</span>${e.project?`<span class="tag">${esc(e.project)}</span>`:''}${e.jira?`<span class="tag jira">${esc(e.jira)}</span>`:''}${e.jira?(e.jiraSynced?'<span class="tag ok">ซิงค์แล้ว</span>':'<span class="tag">รอซิงค์</span>'):''}</div>${editId===e.id?`<div class="efm"><input type="date" id="edD" value="${esc(e.date)}" aria-label="วันที่"><input type="time" id="edS" value="${esc(e.start||'')}" aria-label="เวลาเริ่ม"><input type="number" id="edH" step="0.25" min="0.25" value="${esc(e.hours)}" aria-label="ชั่วโมง"><select id="edC" aria-label="หมวด">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${e.cat===k?' selected':''}>${v}</option>`).join('')}</select><input id="edT" class="w" value="${esc(e.title)}" aria-label="ชื่อรายการ"><input id="edP" value="${esc(e.project||'')}" placeholder="Project" aria-label="Project" list="projList"><input id="edJ" value="${esc(e.jira||'')}" placeholder="Jira key" aria-label="Jira key"><div class="ea"><button data-save="${esc(e.id)}">บันทึก</button><button data-cancel="1">ยกเลิก</button></div></div>`:(e.jira&&!e.jiraSynced?`<div class="acts"><button data-push="${esc(e.id)}">ส่งเข้า Jira</button></div>`:'')}${syncMsg[e.id]?`<div class="sub" style="color:${syncMsg[e.id].ok?'var(--meet)':'var(--coral)'}">${esc(syncMsg[e.id].t)}</div>`:''}</div><div class="rc"><span class="h">${h(+e.hours||0)} ชม.</span>${editId===e.id?'':`<div class="ra"><button data-edit="${esc(e.id)}" aria-label="แก้ไขรายการ" title="แก้ไข">✏️</button><button data-del="${esc(e.id)}" aria-label="ลบรายการ" title="ลบ">ลบ</button></div>`}</div></li>`).join(''):'<li class="empty" style="display:block">ยังไม่มีรายการ — กด + เพิ่ม หรือสั่ง Claude</li>';
+  const rank=t=>isUsed(t)?3:isToday(t)?0:carryFrom(t)?1:2;
+  const open=T.filter(t=>t.status!=='done').sort((a,b)=>rank(a)-rank(b)||(a.due||'9').localeCompare(b.due||'9')||(+a.pri||2)-(+b.pri||2));
+  const hsel=(id,def)=>`<select data-hrs="${esc(id)}" aria-label="ชั่วโมง" style="min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px">${[0.5,1,2,3,4,6,8].map(v=>`<option value="${v}"${v===def?' selected':''}>${v} ชม.</option>`).join('')}</select>`;
+  $('#queue').innerHTML=open.length?open.map(t=>{const late=t.due&&t.due<=sel, used=isUsed(t), today=isToday(t), cf=carryFrom(t), est=estOn(t), lg=loggedOn(t), all=loggedAll(t);
+    const badge=used?'<span class="tag">✓ ลงเวลาครบแล้ว</span>':today?`<span class="tag ok">ทำ${DW()}</span>`:cf?`<span class="tag due">ค้างจาก ${esc(fmtDay(cf))}</span>`:'';
+    const info=today&&t.jira?`<div class="sub">จอง ${h(est)} · ลงแล้ว ${h(lg)} · ${lg>est?`<b style="color:var(--coral)">เกินจอง ${h(lg-est)}</b>`:'เหลือ '+h(est-lg)}${all>lg?` · รวมทุกวัน ${h(all)}`:''}</div>`:cf&&t.jira?`<div class="sub">จอง ${h(estOn(t,cf))} · ลงไป ${h(loggedOn(t,cf))} ชม. วันนั้น · รวมทุกวัน ${h(all)} ชม.${t.jiraDone?'':' · ยังไม่ปิดใน Jira'}</div>`:'';
+    const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(Math.floor(d.getMinutes()/15)*15)};
+    const inp='min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px;padding:0 6px';
+    const acts=logId===t.id?`<input type="time" id="lgS" value="${nowHM()}" aria-label="เวลาเริ่ม" style="${inp}"><input type="number" id="lgH" step="0.25" min="0.25" value="${h(left(t)||est||1)}" aria-label="ชั่วโมง" style="${inp};width:80px"><button data-logsave="${esc(t.id)}">บันทึก${t.jira?' + Jira':''}</button><button data-logcancel="1">ยกเลิก</button>`:today?`${used?'':`<button data-log="${esc(t.id)}">ลงเวลา</button>`}<button data-unplan="${esc(t.id)}">เอาออกจาก${DW()}</button>`:`${hsel(t.id,cf?Math.max(0.5,Math.min(8,estOn(t,cf)||2)):(+t.est||2))}<button data-plan="${esc(t.id)}">${cf?'ยกมา'+DW():'จอง'+DW()}</button>`;
+    return`<li class="${used?'used':cf?'carry':''}"><div><div>${esc(t.title)}</div><div class="sub">${badge}${t.due?`<span class="tag ${late?'due':''}">ส่ง ${esc(fmtDay(t.due))}</span>`:''}${+t.pri===1?'<span class="tag due">ด่วน</span>':''}${t.project?`<span class="tag">${esc(t.project)}</span>`:''}${t.jira?`<span class="tag jira">${esc(t.jira)}</span>`:''}${t.jiraDone?`<span class="tag ok">Done ใน Jira · ยังลงเวลาได้</span>`:t.jiraStatus?`<span class="tag">${esc(t.jiraStatus)}</span>`:''}</div>${info}<div class="acts">${acts}${logId===t.id?'':t.jira?`<button data-done="${esc(t.id)}" title="เอาออกจากคิวใน app — ไม่ได้ปิดการ์ดใน Jira">ซ่อน</button>`:`<button data-done="${esc(t.id)}">เสร็จ</button><button data-tdel="${esc(t.id)}">ลบ</button>`}</div></div><span class="h">${today?h(est)+' ชม.':''}</span></li>`}).join(''):'<li class="empty" style="display:block">คิวว่าง</li>';
+  renderWeek();
+  renderJira();
+}
+
+function renderJira(){
+  $('#jstat').textContent=jMsg;
+}
+
+const SRV='Atlassian MCP', CLOUD='ff2u.atlassian.net';
+const unwrap=p=>{if(typeof p==='string'){try{p=JSON.parse(p)}catch(e){return{}}}return p||{}};
+let lastRaw='';
+const keep=(r,res)=>{try{lastRaw=JSON.stringify(res&&res.payload!==undefined?res.payload:res).slice(0,600)}catch(e){lastRaw=String(res).slice(0,600)}return r};
+const findArr=(o,test,d=0)=>{if(!o||d>6)return null;if(typeof o==='string'){try{return findArr(JSON.parse(o),test,d+1)}catch(e){return null}}
+  if(Array.isArray(o)){if(o.length&&o.every(x=>x&&typeof x==='object'&&test(x)))return o;for(const x of o){const r=findArr(x,test,d+1);if(r)return r}return null}
+  if(typeof o==='object'){for(const k of Object.keys(o)){const r=findArr(o[k],test,d+1);if(r)return r}}return null};
+const issuesOf=res=>findArr(res&&res.payload!==undefined?res.payload:res,x=>typeof x.key==='string')||findArr(res&&res.content,x=>typeof x.key==='string')||[];
+const worklogsOf=res=>findArr(res&&res.payload!==undefined?res.payload:res,x=>'timeSpentSeconds' in x||'started' in x)||findArr(res&&res.content,x=>'timeSpentSeconds' in x)||[];
+let mcp=null, me=null, pulling=false;
+async function pullJira(){
+  if(pulling)return;pulling=true;$('#pull').disabled=true;
+  try{
+    if(!mcp)mcp=await claude.use('mcp');
+    if(!mcp){jMsg='เรียก connector ไม่ได้ในมุมมองนี้';return}
+    jMsg='กำลังดึงการ์ด…';renderJira();
+    const cat=$('#incTodo').checked?'statusCategory in ("To Do","In Progress")':'statusCategory = "In Progress"';
+    const r0=await mcp.callTool(SRV,'searchJiraIssuesUsingJql',{cloudId:CLOUD,jql:`assignee = currentUser() AND ${cat} ORDER BY updated DESC`,fields:['summary','status','duedate'],maxResults:50});keep(0,r0);
+    J=issuesOf(r0).map(i=>({key:i.key,summary:i.fields?.summary||i.summary||'',status:i.fields?.status?.name||i.status?.name||i.status||'',due:i.fields?.duedate||i.duedate||''}));
+    let closed=0, queued=0;
+    for(const i of J){const ex=T.find(t=>t.jira===i.key);
+      if(!ex){await db.doc('tasks/'+i.key).set({title:i.summary,est:2,due:i.due||'',pri:2,project:'FF2U',jira:i.key,status:'todo',plan:'',res:{},jiraStatus:i.status,source:'jira'});queued++}
+      else if(ex.status!=='done'&&(ex.jiraStatus!==i.status||ex.title!==i.summary)){await db.doc('tasks/'+ex.id).update({jiraStatus:i.status,title:i.summary})}}
+    const openJ=T.filter(t=>t.jira&&t.status!=='done');
+    if(openJ.length){
+      const st0=await mcp.callTool(SRV,'searchJiraIssuesUsingJql',{cloudId:CLOUD,jql:`key in (${openJ.map(t=>t.jira).join(',')})`,fields:['status','resolutiondate'],maxResults:100});
+      for(const i of issuesOf(st0)){const t=openJ.find(x=>x.jira===i.key);if(!t)continue;
+        const stName=i.fields?.status?.name||'', cat=i.fields?.status?.statusCategory?.key||'';
+        if(cat==='done'){if(t.keepOpen||(isToday(t)&&left(t)>0)){if(!t.jiraDone)await db.doc('tasks/'+t.id).update({jiraDone:true,jiraStatus:stName})}else{await db.doc('tasks/'+t.id).update({status:'done',doneDate:sel,jiraStatus:stName,jiraDone:true});closed++}}
+        else if(stName!==t.jiraStatus||t.jiraDone){await db.doc('tasks/'+t.id).update({jiraStatus:stName,jiraDone:false})}}
+    }
+    jMsg=`ดึง ${J.length} ใบ · เข้าคิวใหม่ ${queued}${closed?` · ปิด ${closed} (Done ใน Jira)`:''} · กำลังดึง worklog…`;renderJira();
+    if(!me){try{const u0=await mcp.callTool(SRV,'atlassianUserInfo',{});const u=unwrap(u0.payload);me=u.accountId||u.account_id||(u.data&&u.data.accountId)||(JSON.stringify(u).match(/"account_?[iI]d"\s*:\s*"([^"]+)"/)||[])[1]||null}catch(e){me=null}}
+    const w0=await mcp.callTool(SRV,'searchJiraIssuesUsingJql',{cloudId:CLOUD,jql:`worklogAuthor = currentUser() AND worklogDate = "${sel}"`,fields:['summary'],maxResults:50});keep(0,w0);
+    const from=Date.parse(sel+'T00:00:00+07:00'), to=from+86400000;
+    let added=0, skipped=0;
+    for(const i of issuesOf(w0)){
+      const wl0=await mcp.callTool(SRV,'executeRead',{name:'listJiraIssueWorklogs',cloudId:CLOUD,inputs:{issueIdOrKey:i.key,startedAfter:from,startedBefore:to}});keep(0,wl0);
+      for(const x of worklogsOf(wl0)){
+        if(me&&x.author&&x.author.accountId!==me)continue;
+        const st=String(x.started||''), date=st.slice(0,10), start=st.slice(11,16), hrs=(+x.timeSpentSeconds||0)/3600;
+        if(date!==sel)continue;
+        const id='jw-'+x.id, ex=E.find(e=>e.id===id);
+        const dup=!ex&&E.find(e=>(e.jiraWorklogId&&e.jiraWorklogId===String(x.id))||e.jira===i.key&&e.date===date&&e.start===start&&Math.abs((+e.hours||0)-hrs)<0.01);
+        if(dup){skipped++;continue}
+        if(ex&&ex.hours===hrs&&ex.start===start){skipped++;continue}
+        await db.doc('entries/'+id).set({date,start,hours:hrs,title:i.fields?.summary||i.key,cat:ex?.cat||'dev',project:'FF2U',jira:i.key,jiraSynced:true,source:'jira',jiraWorklogId:String(x.id)});
+        added++;
+      }
+    }
+    if(!J.length&&lastRaw)jMsg='ไม่พบการ์ด · raw: '+lastRaw;else jMsg=`ดึง ${J.length} ใบ · เข้าคิวใหม่ ${queued}${closed?` · ปิด ${closed} (Done ใน Jira)`:''} · worklog ${fmtDay(sel)}: เพิ่ม/อัปเดต ${added} · มีอยู่แล้ว ${skipped}`;
+  }catch(e){
+    const c=e&&e.code;
+    jMsg=c==='jira_auth'?'Jira token ใช้ไม่ได้หรือหมดอายุ — แก้ JIRA_EMAIL / JIRA_API_TOKEN ใน api/.env แล้ว restart':
+      c==='server_not_connected'?'ยังไม่ได้เชื่อม Atlassian connector — เพิ่มที่ claude.ai Settings → Connectors':
+      c==='needs_reauth'?'Atlassian connector หมดอายุ — reconnect ที่ claude.ai Settings → Connectors':
+      c==='not_in_manifest'||c==='approval_required'?'ยังไม่ได้อนุญาตให้หน้านี้ใช้ Atlassian — กดดึงอีกครั้งแล้วกด Allow':
+      'ดึงไม่สำเร็จ: '+(c||'')+' '+(e&&e.message||'')+(lastRaw?' · raw: '+lastRaw:'');
+  }finally{pulling=false;$('#pull').disabled=false;renderJira()}
+}
+const tSpent=hrs=>{const m=Math.round(hrs*60),H=Math.floor(m/60),M=m%60;return (H?H+'h':'')+(M?(H?' ':'')+M+'m':'')||'1m'};
+async function ensureMcp(){if(!mcp)mcp=await claude.use('mcp');return mcp}
+async function findWorklogId(e){
+  const from=Date.parse(e.date+'T00:00:00+07:00');
+  const r=await mcp.callTool(SRV,'executeRead',{name:'listJiraIssueWorklogs',cloudId:CLOUD,inputs:{issueIdOrKey:e.jira,startedAfter:from,startedBefore:from+86400000}});
+  const m=worklogsOf(r).filter(x=>String(x.started||'').slice(11,16)===e.start&&(!me||!x.author||x.author.accountId===me));
+  return m.length===1?String(m[0].id):null;
+}
+async function pushJira(e,hrs,start){
+  syncMsg[e.id]={ok:true,t:'กำลังส่งเข้า Jira…'};render();
+  try{
+    if(!await ensureMcp())throw{code:'no_mcp'};
+    let wid=e.jiraWorklogId||null;
+    if(!wid&&e.jiraSynced)wid=await findWorklogId(e);
+    if(!wid&&e.jiraSynced)throw{code:'not_found',message:'หา worklog เดิมใน Jira ไม่เจอ — แก้ใน Jira เอง เพื่อไม่ให้ลงซ้ำ'};
+    const inputs={issueIdOrKey:e.jira,timeSpent:tSpent(hrs),started:`${e.date}T${start||'09:00'}:00.000+0700`};
+    if(wid)inputs.worklogId=wid; else if(e.title)inputs.comment=e.title;
+    const r=await mcp.callTool(SRV,'executeWrite',{name:'addOrEditJiraIssueWorklog',cloudId:CLOUD,inputs});
+    const p=unwrap(r.payload), id=String((p.data&&p.data.id)||p.id||wid||'');
+    await db.doc('entries/'+e.id).update({hours:hrs,start,jiraSynced:true,jiraWorklogId:id||null});
+    syncMsg[e.id]={ok:true,t:(wid?'อัปเดต':'สร้าง')+` worklog ใน Jira แล้ว (${tSpent(hrs)})`};
+  }catch(err){
+    const c=err&&err.code;
+    if(c==='server_unavailable'||c==='upstream_error')syncMsg[e.id]={ok:false,t:'ไม่แน่ใจว่าส่งสำเร็จไหม — เช็คใน Jira ก่อนกดซ้ำ'};
+    else syncMsg[e.id]={ok:false,t:'ส่งเข้า Jira ไม่สำเร็จ: '+((err&&err.message)||c||'')};
+    try{await db.doc('entries/'+e.id).update({hours:hrs,start,jiraSynced:c==='not_found'?true:false})}catch(_){}
+  }
+  render();
+}
+async function logTask(id){
+  const t=T.find(x=>x.id===id);if(!t)return;
+  const hrs=+$('#lgH').value, start=$('#lgS').value||'';
+  if(!(hrs>0))return;
+  logId=null;
+  const doc={date:sel,start,hours:hrs,title:t.title,cat:'dev',project:t.project||'',jira:t.jira||'',jiraSynced:false};
+  let ref=null;
+  try{ref=await db.collection('entries').add(doc)}catch(e){say('บันทึกไม่สำเร็จ: '+(e&&e.code||''));render();return}
+  if(t.jira)await pushJira(Object.assign({id:ref.id},doc),hrs,start); else render();
+}
+async function saveEdit(id){
+  const e=E.find(x=>x.id===id);if(!e)return;
+  const v={date:$('#edD').value||e.date,start:$('#edS').value||'',hours:+$('#edH').value,cat:$('#edC').value,title:$('#edT').value.trim()||e.title,project:$('#edP').value.trim(),jira:$('#edJ').value.trim().toUpperCase()};
+  if(!(v.hours>0))return;
+  editId=null;
+  const keyChanged=(e.jira||'')!==v.jira, timeChanged=v.date!==e.date||v.start!==(e.start||'')||v.hours!==+e.hours;
+  if(keyChanged&&e.jiraSynced&&e.jira){
+    await write(()=>db.doc('entries/'+id).update({...v,jiraSynced:false,jiraWorklogId:null}));
+    syncMsg[id]={ok:false,t:`worklog เดิมที่ ${e.jira} ยังอยู่ใน Jira — ลบใน Jira เอง${v.jira?' แล้วกด "ส่งเข้า Jira" สำหรับ '+v.jira:''}`};render();return}
+  if(v.jira&&e.jiraSynced&&timeChanged){
+    await write(()=>db.doc('entries/'+id).update({date:v.date,cat:v.cat,title:v.title,project:v.project}));
+    await pushJira(Object.assign({},e,{date:v.date}),v.hours,v.start);return}
+  await write(()=>db.doc('entries/'+id).update(v));render();
+}
+$('#pull').onclick=pullJira;
+$('#weekDay').addEventListener('click',ev=>{const c=ev.target.closest('[data-go]');if(c&&rng==='month')go(c.dataset.go)});
+
+let toastTimer=null, undoFn=null;
+function toast(msg,undo){$('#toastT').textContent=msg;undoFn=undo;const t=$('#toast');t.style.display='flex';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.style.display='none';undoFn=null},10000)}
+$('#toastU').onclick=()=>{const f=undoFn;undoFn=null;$('#toast').style.display='none';if(f)write(f)};
+function renderClosed(){
+  try{$('#projList').innerHTML=[...new Set(E.map(e=>e.project).filter(Boolean))].sort().map(p=>`<option value="${esc(p)}">`).join('')}catch(e){}
+  const c=T.filter(t=>t.status==='done').sort((a,b)=>(b.doneDate||'').localeCompare(a.doneDate||'')).slice(0,30);
+  $('#closedN').textContent=c.length;
+  $('#closed').innerHTML=c.length?c.map(t=>`<li><div><div>${esc(t.title)}</div><div class="sub">${t.jira?`<span class="tag jira">${esc(t.jira)}</span>`:''}${t.jiraStatus?`<span class="tag">${esc(t.jiraStatus)}</span>`:''}${t.doneDate?`<span class="tag">ปิดเมื่อ ${esc(fmtDay(t.doneDate))}</span>`:''}</div><div class="acts"><button data-restore="${esc(t.id)}">คืนคิว</button></div></div><span class="h">${t.jira?h(loggedAll(t))+' ชม.':''}</span></li>`).join(''):'<li class="empty" style="display:block">ไม่มี</li>';
+}
+function renderWeek(){
+  renderClosed();
+  const sum=a=>a.reduce((x,y)=>x+(y||0),0);
+  document.querySelectorAll('[data-wv]').forEach(b=>{b.classList.toggle('on',b.dataset.wv===wv);b.setAttribute('aria-selected',b.dataset.wv===wv)});
+  document.querySelectorAll('[data-rng]').forEach(b=>{b.classList.toggle('on',b.dataset.rng===rng);b.setAttribute('aria-selected',b.dataset.rng===rng)});
+  const todayS=iso(new Date());
+  const TH=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  // columns: each = {label, days[]}
+  let cols;
+  if(rng==='month'){
+    const d0=parse(sel), y=d0.getFullYear(), m=d0.getMonth(), first=new Date(y,m,1), last=new Date(y,m+1,0);
+    const wd=[];for(let d=new Date(first);d<=last;d.setDate(d.getDate()+1)){const k=d.getDay();if(k>0&&k<6)wd.push(iso(d))}
+    const W={};wd.forEach(d=>{const mo=monday(d);(W[mo]=W[mo]||[]).push(d)});
+    cols=Object.keys(W).sort().map(mo=>{const ds=W[mo];const a=parse(ds[0]),b=parse(ds[ds.length-1]);return{label:a.getDate()+'–'+b.getDate()+'/'+(m+1),days:ds}});
+    $('#weekTitle').textContent='เดือน '+TH[m]+' '+(y+543);
+  }else{
+    const mon=monday(sel);cols=[0,1,2,3,4].map(i=>{const d=addD(mon,i);return{label:fmtDay(d),days:[d]}});
+    $('#weekTitle').textContent='สัปดาห์ '+cols[0].label+' – '+cols[4].label;
+  }
+  const allDays=cols.flatMap(c=>c.days);
+  const isSelCol=c=>c.days.includes(sel);
+  // per-day numbers
+  const logD={},resD={};
+  allDays.forEach(d=>{logD[d]=E.filter(e=>counted(e)&&e.date===d).reduce((a,e)=>a+(+e.hours||0),0);
+    resD[d]=d<todayS?null:T.filter(t=>t.status!=='done').reduce((a,t)=>a+Math.max(0,estOn(t,d)-loggedOn(t,d)),0)});
+  const tot=cols.map(c=>sum(c.days.map(d=>logD[d])));
+  const resv=cols.map(c=>c.days.every(d=>d<todayS)?null:sum(c.days.map(d=>resD[d])));
+  const plan=cols.map((c,i)=>tot[i]+(resv[i]||0));
+  const cap=cols.map(c=>CAP*c.days.length);
+  const free=cols.map(c=>c.days.every(d=>d<todayS)?null:sum(c.days.filter(d=>d>=todayS).map(d=>CAP-logD[d]-(resD[d]||0))));
+  const td=(v,i,cls='')=>`<td class="${cls} ${isSelCol(cols[i])?'today':''}">${v}</td>`;
+  const lbl=wv==='card'?'การ์ด / งาน':'Project / หมวด';
+  const head=`<thead><tr><th>${lbl}</th>${cols.map(c=>`<th class="${isSelCol(c)?'today':''}">${esc(c.label)}</th>`).join('')}<th>รวม</th></tr></thead>`;
+  const span=cols.length+2;
+  let body='';
+  if(wv==='card'){
+    const R={};const row=(k,title)=>R[k]=R[k]||{title,log:{},res:{}};
+    E.filter(e=>counted(e)&&allDays.includes(e.date)).forEach(e=>{const byT=!e.jira||e.cat==='meeting'||e.cat==='internal';const k=byT?('#'+e.title):e.jira;const r=row(k,e.title);r.log[e.date]=(r.log[e.date]||0)+(+e.hours||0)});
+    T.filter(t=>t.status!=='done').forEach(t=>allDays.forEach(d=>{if(d<todayS)return;const v=Math.max(0,estOn(t,d)-loggedOn(t,d));if(v>0){const k=t.jira||('#task:'+t.id);row(k,t.title).res[d]=v}}));
+    const keys=Object.keys(R).sort((a,b)=>(a[0]==='#')-(b[0]==='#')||a.localeCompare(b));
+    body=keys.length?keys.map(k=>{const r=R[k];const isJ=k[0]!=='#';
+      const name=isJ?`<span class="tag jira">${esc(k)}</span> <span class="ct">${esc(r.title||'')}</span>`:`<span class="ct">${esc(r.title||'')}</span>`;
+      const cells=cols.map((c,i)=>{const l=sum(c.days.map(d=>r.log[d])),v=sum(c.days.map(d=>r.res[d]));return td(`${l?h(l):''}${v?`<span class="rsv">${l?' ':''}+${h(v)}</span>`:''}`,i)}).join('');
+      const tl=sum(Object.values(r.log)),tr=sum(Object.values(r.res));
+      return`<tr><td>${name}</td>${cells}<td>${h(tl)}${tr?`<span class="rsv"> +${h(tr)}</span>`:''}</td></tr>`}).join(''):`<tr><td colspan="${span}" class="empty">ยังไม่มีข้อมูล</td></tr>`;
+  }else{
+    const rows={};
+    E.filter(e=>counted(e)&&allDays.includes(e.date)).forEach(e=>{const k=e.project||CATS[e.cat]||'อื่นๆ';(rows[k]=rows[k]||{})[e.date]=((rows[k]||{})[e.date]||0)+(+e.hours||0)});
+    const keys=Object.keys(rows).sort();
+    body=keys.length?keys.map(k=>{const r=cols.map(c=>sum(c.days.map(d=>rows[k][d])));return`<tr><td>${esc(k)}</td>${r.map((v,i)=>td(v?h(v):'',i)).join('')}<td>${h(sum(r))}</td></tr>`}).join(''):`<tr><td colspan="${span}" class="empty">ยังไม่มีข้อมูล</td></tr>`;
+  }
+  const capAll=sum(cap);
+  const foot=`<tfoot><tr><td>ลงเวลาแล้ว</td>${tot.map((v,i)=>td(h(v),i,v>cap[i]?'full':'')).join('')}<td>${h(sum(tot))}</td></tr>`
+   +`<tr class="pl"><td>+ จองไว้ (ยังไม่ลง)</td>${resv.map((v,i)=>td(v===null?'–':v?h(v):'',i)).join('')}<td>${h(sum(resv))}</td></tr>`
+   +`<tr class="pl tot"><td>รวมตามแผน</td>${plan.map((v,i)=>td(h(v)+(rng==='month'?`<span class="cap">/${cap[i]}</span>`:''),i,v>cap[i]?'full':'')).join('')}<td>${h(sum(plan))} / ${capAll}</td></tr>`
+   +`<tr class="pl"><td>ว่าง</td>${free.map((v,i)=>td(v===null?'–':(v>=0?h(v):`<span style="color:var(--coral)">−${h(-v)}</span>`),i)).join('')}${(()=>{const f=sum(free);return f>=0?`<td>${h(f)}</td>`:`<td class="full">−${h(-f)}</td>`})()}</tr></tfoot>`;
+  $('#week').innerHTML=head+'<tbody>'+body+'</tbody>'+foot;
+  $('#weekTbl').hidden=wv==='day';$('#weekDay').hidden=wv!=='day';
+  if(wv==='day'){
+    const items=d=>{const G={};
+      E.filter(e=>counted(e)&&e.date===d).forEach(e=>{const byT=!e.jira||e.cat==='meeting'||e.cat==='internal';const k=byT?'#'+e.title:e.jira;const g=G[k]=G[k]||{key:byT?'':e.jira,title:e.title,cat:e.cat,log:0,res:0};g.log+=(+e.hours||0)});
+      if(d>=todayS)T.filter(t=>t.status!=='done').forEach(t=>{const v=Math.max(0,estOn(t,d)-loggedOn(t,d));if(v>0){const k=t.jira||'#task:'+t.id;const g=G[k]=G[k]||{key:t.jira||'',title:t.title,cat:'dev',log:0,res:0};g.res+=v}});
+      return Object.values(G).sort((a,b)=>(b.key?1:0)-(a.key?1:0)||(b.log+b.res)-(a.log+a.res))};
+    const chip=g=>{const kind=g.res&&!g.log?'res':g.cat==='meeting'?'meet':g.key?'work':'other';return`<div class="chip ${kind}"><div class="ct2">${g.key?`<b>${esc(g.key)}</b> `:''}${esc(g.title)}</div><div class="hr">${g.log?h(g.log):''}${g.res?`<span class="rsv">${g.log?' ':''}+${h(g.res)}</span>`:''}</div></div>`};
+    const dayCell=(d,compact)=>{const pl=logD[d]+(resD[d]||0), fr=CAP-pl, past=d<todayS, it=items(d);
+      const show=compact?it.slice(0,3):it;
+      const chips=show.length?show.map(chip).join('')+(compact&&it.length>3?`<div class="more">+${it.length-3} รายการ</div>`:''):'<div class="empty">—</div>';
+      return`<section class="dcol ${d===sel?'sel':''} ${pl>CAP?'over':''} ${compact?'mini':''}" data-go="${d}"><header><b>${esc(compact?String(parse(d).getDate()):fmtDay(d))}</b><span>${h(pl)}/${CAP}</span></header><div class="dbar"><i style="width:${Math.min(100,logD[d]/CAP*100)}%"></i><i class="r" style="width:${Math.max(0,Math.min(100-logD[d]/CAP*100,(resD[d]||0)/CAP*100))}%"></i></div>${chips}<footer>${past?`ลงไป ${h(logD[d])} ชม.`:fr>=0?`ว่าง ${h(fr)} ชม.`:`<span style="color:var(--coral)">เกิน ${h(-fr)} ชม.</span>`}</footer></section>`};
+    if(rng==='month'){
+      const hdr=['จ.','อ.','พ.','พฤ.','ศ.'].map(x=>`<div class="mh">${x}</div>`).join('');
+      const cells=cols.map(c=>{const mo=monday(c.days[0]);return[0,1,2,3,4].map(k=>{const d=addD(mo,k);return c.days.includes(d)?dayCell(d,true):'<div></div>'}).join('')}).join('');
+      $('#weekDay').innerHTML=hdr+cells;
+    }else $('#weekDay').innerHTML=allDays.map(d=>dayCell(d,false)).join('');
+  }
+  const pend=E.filter(e=>e.jira&&!e.jiraSynced).length;
+  $('#sync').textContent=pend?`รอส่งเข้า Jira ${pend} รายการ — กดปุ่ม "ส่งเข้า Jira" ที่รายการนั้น`:'';
+}
+
+function go(d){sel=d;try{history.replaceState(null,'','#d'+d)}catch(e){}render()}
+$('#prev').onclick=()=>go(addD(sel,-1));$('#next').onclick=()=>go(addD(sel,1));$('#today').onclick=()=>go(iso(new Date()));
+$('#addE').onclick=()=>{const f=$('#fE');f.hidden=!f.hidden;f.elements.date.value=sel;if(!f.hidden)f.elements.title.focus()};
+$('#addT').onclick=()=>{const f=$('#fT');f.hidden=!f.hidden;if(!f.hidden)f.elements.title.focus()};
+const say=t=>$('#status').textContent=t;
+async function write(fn){if(!db){say('บันทึกไม่ได้ — ฐานข้อมูลยังไม่พร้อม');return}try{await fn()}catch(e){say('บันทึกไม่สำเร็จ: '+(e&&e.code||'error'))}}
+$('#fE').onsubmit=ev=>{ev.preventDefault();const f=ev.target,v=Object.fromEntries(new FormData(f));
+  const doc={date:v.date,start:v.start||'',hours:+v.hours,title:v.title.trim(),cat:v.cat,project:v.project.trim(),jira:v.jira.trim().toUpperCase(),jiraSynced:false};
+  write(()=>db.collection('entries').add(doc)).then(()=>{f.reset();f.elements.date.value=sel;f.hidden=true})};
+$('#fT').onsubmit=ev=>{ev.preventDefault();const f=ev.target,v=Object.fromEntries(new FormData(f));
+  const doc={title:v.title.trim(),est:+v.est,due:v.due||'',pri:+v.pri,project:v.project.trim(),jira:v.jira.trim().toUpperCase(),status:'todo',plan:''};
+  write(()=>db.collection('tasks').add(doc)).then(()=>{f.reset();f.hidden=true})};
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.del){const e=E.find(x=>x.id===d.del);if(e&&e.jira&&e.jiraSynced&&!b.dataset.sure){b.dataset.sure=1;b.textContent='ยืนยันลบ';b.title='ลบใน app เท่านั้น — worklog ใน Jira ยังอยู่';syncMsg[e.id]={ok:false,t:'ลบใน app เท่านั้น worklog ใน Jira ยังอยู่ — กด "ยืนยันลบ" อีกครั้ง'};const sub=b.closest('li')&&b.closest('li').querySelector('div');if(sub){const n=document.createElement('div');n.className='sub';n.style.color='var(--coral)';n.textContent=syncMsg[e.id].t;sub.appendChild(n)}delete syncMsg[e.id];return}write(()=>db.doc('entries/'+d.del).delete())}
+  if(d.rng){rng=d.rng;try{localStorage.setItem('ts_rng',rng)}catch(e){}renderWeek();return}
+  if(d.shift){const n=+d.shift;if(rng==='month'){const x=parse(sel);x.setDate(1);x.setMonth(x.getMonth()+n);go(iso(x))}else go(addD(sel,7*n));return}
+  if(b.closest('[data-go]')&&!b.dataset.go){}
+  if(d.wv){wv=d.wv;try{localStorage.setItem('ts_wv',wv)}catch(e){}renderWeek();return}
+  if(d.edit){editId=d.edit;render();return}
+  if(d.log){logId=d.log;render();return}
+  if(d.logcancel){logId=null;render();return}
+  if(d.logsave){logTask(d.logsave);return}
+  if(d.tdel){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='ยืนยันลบ';return}const t=T.find(x=>x.id===d.tdel);const bak=t&&body(t,{});
+    write(()=>db.doc('tasks/'+d.tdel).delete()).then(()=>toast('ลบงานแล้ว',()=>db.doc('tasks/'+d.tdel).set(bak)));return}
+  if(d.restore){write(()=>db.doc('tasks/'+d.restore).update({status:'todo',doneDate:'',keepOpen:true}));return}
+  if(d.cancel){editId=null;render();return}
+  if(d.save){saveEdit(d.save);return}
+  if(d.push){const e=E.find(x=>x.id===d.push);if(e)pushJira(e,e.hours,e.start);return}
+  if(d.plan){const t=T.find(x=>x.id===d.plan);const sl=document.querySelector(`select[data-hrs="${CSS.escape(d.plan)}"]`);const v=+(sl&&sl.value)||+(t&&t.est)||1;
+    write(()=>db.doc('tasks/'+d.plan).set(body(t,{res:Object.assign(resOf(t),{[sel]:v}),est:v,plan:''})))}
+  if(d.unplan){const t=T.find(x=>x.id===d.unplan);const r=resOf(t);delete r[sel];write(()=>db.doc('tasks/'+d.unplan).set(body(t,{res:r,plan:''})))}
+  if(d.done){const t=T.find(x=>x.id===d.done);const verb=t&&t.jira?'ซ่อน':'ปิดงาน';
+    write(()=>db.doc('tasks/'+d.done).update({status:'done',doneDate:sel,keepOpen:false})).then(()=>toast(`${verb}แล้ว: ${(t&&(t.jira||t.title))||''}`,()=>db.doc('tasks/'+d.done).update({status:'todo',doneDate:'',keepOpen:true})))}
+  if(d.res){const i=J.find(x=>x.key===d.res);if(!i)return;const sel2=document.querySelector(`select[data-hrs="${CSS.escape(d.res)}"]`);const est=+(sel2&&sel2.value)||1;
+    const old=T.find(x=>x.id===d.res);
+    write(()=>db.doc('tasks/'+d.res).set({title:i.summary,est,due:i.due||'',pri:old?.pri||2,project:'FF2U',jira:i.key,status:'todo',plan:'',res:Object.assign(old?resOf(old):{},{[sel]:est}),jiraStatus:i.status,source:'jira'}));}
+});
+window.addEventListener('hashchange',()=>{const s=location.hash.slice(1);if(/^d\d{4}-\d\d-\d\d$/.test(s)&&s.slice(1)!==sel){sel=s.slice(1);render()}});
+render();
+
+(async()=>{
+  let stage='เริ่ม';const timer=setTimeout(()=>say('ยังเชื่อมต่อฐานข้อมูลไม่ได้ ['+stage+']'),10000);
+  say('กำลังเชื่อมต่อฐานข้อมูล…');stage='use';
+  if(typeof claude==='undefined'||!claude.use){clearTimeout(timer);say('ไม่พบ runtime ของ artifact');return}
+  try{db=await claude.use('db')}catch(e){db=null;say('เชื่อมต่อไม่ได้: '+(e&&(e.code||e.message)))}
+  if(!db){clearTimeout(timer);say('ฐานข้อมูลใช้ไม่ได้ในมุมมองนี้ (ต้อง sign in)');return}
+  say('เชื่อมต่อแล้ว กำลังอ่านข้อมูล…');stage='snapshot';
+  let got=0;const done=()=>{if(++got>=2){clearTimeout(timer);say('')}};
+  const map=s=>s.docs.map(d=>Object.assign({id:d.id},d.data()));
+  try{
+  db.collection('entries').onSnapshot(s=>{E=map(s);render();if(!s.metadata||!s.metadata.fromCache)done()},e=>{clearTimeout(timer);say('โหลดรายการไม่ได้: '+(e&&e.code))});
+  db.collection('tasks').onSnapshot(s=>{T=map(s);render();if(!s.metadata||!s.metadata.fromCache)done()},e=>{clearTimeout(timer);say('โหลดคิวไม่ได้: '+(e&&e.code))});
+  }catch(e){clearTimeout(timer);say('ผิดพลาด: '+(e&&e.message))}
+})();
+}
+</script>
+</body>
+</html>

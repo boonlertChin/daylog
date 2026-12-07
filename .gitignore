@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+api/data/
+*.db
+*.db-*
+# personal work data — import once, never commit
+seed/
+.DS_Store
