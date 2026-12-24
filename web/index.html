@@ -183,6 +183,7 @@ button:disabled{opacity:.5;cursor:default}
 </div></section>
 
 <script src="/runtime-shim.js"></script>
+<script src="/sync.js"></script>
 <script>
 {
 const CAP=8, $=s=>document.querySelector(s);
@@ -194,7 +195,7 @@ const addD=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
 const monday=s=>{const d=parse(s);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return iso(d)};
 const DAYS=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
 const fmtDay=s=>{const d=parse(s);return DAYS[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)};
-const h=n=>{n=Math.round(n*100)/100;return(n%1?n.toFixed(n*4%1?2:1):String(n))};
+const h=n=>String(Math.round(n*100)/100);
 const CATS={meeting:'Meeting',dev:'Dev',poc:'POC',internal:'Internal',travel:'เดินทาง'};
 let sel=iso(new Date()), E=[], T=[], db=null;
 try{const s=location.hash.slice(1);if(/^d\d{4}-\d\d-\d\d$/.test(s))sel=s.slice(1)}catch(e){}
@@ -228,7 +229,7 @@ function render(){
   $('#free').textContent=free>=0?h(free)+' ชม.':'เกิน '+h(-free);
   $('#freeLbl').textContent=free>=0?(isNow?'ยังรับงานได้':'ว่าง '+fmtDay(sel))+' (จาก '+CAP+' ชม.)':'ชม. — '+(isNow?'วันนี้':fmtDay(sel))+' เต็มแล้ว';
   $('#top').classList.toggle('over',free<0);
-  $('#entries').innerHTML=day.length?day.map(e=>`<li class="${counted(e)?'':'nc'}"><span class="t">${esc(e.start||'–')}</span><div><div>${esc(e.title)}</div><div class="sub"><span class="tag">${esc(CATS[e.cat]||e.cat)}</span>${e.project?`<span class="tag">${esc(e.project)}</span>`:''}${e.jira?`<span class="tag jira">${esc(e.jira)}</span>`:''}${e.jira?(e.jiraSynced?'<span class="tag ok">ซิงค์แล้ว</span>':'<span class="tag">รอซิงค์</span>'):''}</div>${editId===e.id?`<div class="efm"><input type="date" id="edD" value="${esc(e.date)}" aria-label="วันที่"><input type="time" id="edS" value="${esc(e.start||'')}" aria-label="เวลาเริ่ม"><input type="number" id="edH" step="0.25" min="0.25" value="${esc(e.hours)}" aria-label="ชั่วโมง"><select id="edC" aria-label="หมวด">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${e.cat===k?' selected':''}>${v}</option>`).join('')}</select><input id="edT" class="w" value="${esc(e.title)}" aria-label="ชื่อรายการ"><input id="edP" value="${esc(e.project||'')}" placeholder="Project" aria-label="Project" list="projList"><input id="edJ" value="${esc(e.jira||'')}" placeholder="Jira key" aria-label="Jira key"><div class="ea"><button data-save="${esc(e.id)}">บันทึก</button><button data-cancel="1">ยกเลิก</button></div></div>`:(e.jira&&!e.jiraSynced?`<div class="acts"><button data-push="${esc(e.id)}">ส่งเข้า Jira</button></div>`:'')}${syncMsg[e.id]?`<div class="sub" style="color:${syncMsg[e.id].ok?'var(--meet)':'var(--coral)'}">${esc(syncMsg[e.id].t)}</div>`:''}</div><div class="rc"><span class="h">${h(+e.hours||0)} ชม.</span>${editId===e.id?'':`<div class="ra"><button data-edit="${esc(e.id)}" aria-label="แก้ไขรายการ" title="แก้ไข">✏️</button><button data-del="${esc(e.id)}" aria-label="ลบรายการ" title="ลบ">ลบ</button></div>`}</div></li>`).join(''):'<li class="empty" style="display:block">ยังไม่มีรายการ — กด + เพิ่ม หรือสั่ง Claude</li>';
+  $('#entries').innerHTML=day.length?day.map(e=>`<li class="${counted(e)?'':'nc'}"><span class="t">${esc(e.start||'–')}</span><div><div>${esc(e.title)}</div><div class="sub"><span class="tag">${esc(CATS[e.cat]||e.cat)}</span>${e.project?`<span class="tag">${esc(e.project)}</span>`:''}${e.jira?`<span class="tag jira">${esc(e.jira)}</span>`:''}${e.jira?(e.jiraStale?'<span class="tag due">ต้องแก้ใน Jira</span>':e.jiraSynced?'<span class="tag ok">ซิงค์แล้ว</span>':'<span class="tag">รอซิงค์</span>'):''}</div>${editId===e.id?`<div class="efm"><input type="date" id="edD" value="${esc(e.date)}" aria-label="วันที่"><input type="time" id="edS" value="${esc(e.start||'')}" aria-label="เวลาเริ่ม"><input type="number" id="edH" step="0.25" min="0.25" value="${esc(e.hours)}" aria-label="ชั่วโมง"><select id="edC" aria-label="หมวด">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${e.cat===k?' selected':''}>${v}</option>`).join('')}</select><input id="edT" class="w" value="${esc(e.title)}" aria-label="ชื่อรายการ"><input id="edP" value="${esc(e.project||'')}" placeholder="Project" aria-label="Project" list="projList"><input id="edJ" value="${esc(e.jira||'')}" placeholder="Jira key" aria-label="Jira key"><div class="ea"><button data-save="${esc(e.id)}">บันทึก</button><button data-cancel="1">ยกเลิก</button></div></div>`:(e.jira&&!e.jiraSynced?`<div class="acts"><button data-push="${esc(e.id)}">ส่งเข้า Jira</button></div>`:'')}${syncMsg[e.id]?`<div class="sub" style="color:${syncMsg[e.id].ok?'var(--meet)':'var(--coral)'}">${esc(syncMsg[e.id].t)}</div>`:''}</div><div class="rc"><span class="h">${h(+e.hours||0)} ชม.</span>${editId===e.id?'':`<div class="ra"><button data-edit="${esc(e.id)}" aria-label="แก้ไขรายการ" title="แก้ไข">✏️</button><button data-del="${esc(e.id)}" aria-label="ลบรายการ" title="ลบ">ลบ</button></div>`}</div></li>`).join(''):'<li class="empty" style="display:block">ยังไม่มีรายการ — กด + เพิ่ม หรือสั่ง Claude</li>';
   const rank=t=>isUsed(t)?3:isToday(t)?0:carryFrom(t)?1:2;
   const open=T.filter(t=>t.status!=='done').sort((a,b)=>rank(a)-rank(b)||(a.due||'9').localeCompare(b.due||'9')||(+a.pri||2)-(+b.pri||2));
   const hsel=(id,def)=>`<select data-hrs="${esc(id)}" aria-label="ชั่วโมง" style="min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px">${[0.5,1,2,3,4,6,8].map(v=>`<option value="${v}"${v===def?' selected':''}>${v} ชม.</option>`).join('')}</select>`;
@@ -271,9 +272,13 @@ async function pullJira(){
       if(!ex){await db.doc('tasks/'+i.key).set({title:i.summary,est:2,due:i.due||'',pri:2,project:'F2U',jira:i.key,status:'todo',plan:'',res:{},jiraStatus:i.status,source:'jira'});queued++}
       else if(ex.status!=='done'&&(ex.jiraStatus!==i.status||ex.title!==i.summary)){await db.doc('tasks/'+ex.id).update({jiraStatus:i.status,title:i.summary})}}
     const openJ=T.filter(t=>t.jira&&t.status!=='done');
+    let missing=[];
     if(openJ.length){
-      const st0=await mcp.callTool(SRV,'searchJiraIssuesUsingJql',{cloudId:CLOUD,jql:`key in (${openJ.map(t=>t.jira).join(',')})`,fields:['status','resolutiondate'],maxResults:100});
-      for(const i of issuesOf(st0)){const t=openJ.find(x=>x.jira===i.key);if(!t)continue;
+      const st0=await mcp.callTool(SRV,'searchJiraIssuesUsingJql',{cloudId:CLOUD,jql:`key in (${openJ.map(t=>t.jira).join(',')})`,fields:['status','resolutiondate'],maxResults:openJ.length});
+      const found=issuesOf(st0);
+      // Jira leaves out keys it does not have (e.g. cards from a previous site) without an error.
+      missing=openJ.map(t=>t.jira).filter(k=>!found.some(i=>i.key===k));
+      for(const i of found){const t=openJ.find(x=>x.jira===i.key);if(!t)continue;
         const stName=i.fields?.status?.name||'', cat=i.fields?.status?.statusCategory?.key||'';
         if(cat==='done'){if(t.keepOpen||(isToday(t)&&left(t)>0)){if(!t.jiraDone)await db.doc('tasks/'+t.id).update({jiraDone:true,jiraStatus:stName})}else{await db.doc('tasks/'+t.id).update({status:'done',doneDate:sel,jiraStatus:stName,jiraDone:true});closed++}}
         else if(stName!==t.jiraStatus||t.jiraDone){await db.doc('tasks/'+t.id).update({jiraStatus:stName,jiraDone:false})}}
@@ -282,22 +287,24 @@ async function pullJira(){
     if(!me){try{const u0=await mcp.callTool(SRV,'atlassianUserInfo',{});const u=unwrap(u0.payload);me=u.accountId||u.account_id||(u.data&&u.data.accountId)||(JSON.stringify(u).match(/"account_?[iI]d"\s*:\s*"([^"]+)"/)||[])[1]||null}catch(e){me=null}}
     const w0=await mcp.callTool(SRV,'searchJiraIssuesUsingJql',{cloudId:CLOUD,jql:`worklogAuthor = currentUser() AND worklogDate = "${sel}"`,fields:['summary'],maxResults:50});keep(0,w0);
     const from=Date.parse(sel+'T00:00:00+07:00'), to=from+86400000;
-    let added=0, skipped=0;
+    let added=0, skipped=0, check=0;
+    const WHY={unsent:'ค่าใน Jira ต่างจากที่ยังไม่ได้ส่ง — เก็บค่าในแอปไว้',date:'วันที่ของ worklog ใน Jira ไม่ตรงกับในแอป',stale:'รายการนี้ยังต้องแก้ใน Jira — ยังไม่ดึง worklog เดิมเข้ามาซ้ำ'};
     for(const i of issuesOf(w0)){
       const wl0=await mcp.callTool(SRV,'executeRead',{name:'listJiraIssueWorklogs',cloudId:CLOUD,inputs:{issueIdOrKey:i.key,startedAfter:from,startedBefore:to}});keep(0,wl0);
       for(const x of worklogsOf(wl0)){
         if(me&&x.author&&x.author.accountId!==me)continue;
         const st=String(x.started||''), date=st.slice(0,10), start=st.slice(11,16), hrs=(+x.timeSpentSeconds||0)/3600;
         if(date!==sel)continue;
-        const id='jw-'+x.id, ex=E.find(e=>e.id===id);
-        const dup=!ex&&E.find(e=>(e.jiraWorklogId&&e.jiraWorklogId===String(x.id))||e.jira===i.key&&e.date===date&&e.start===start&&Math.abs((+e.hours||0)-hrs)<0.01);
-        if(dup){skipped++;continue}
-        if(ex&&ex.hours===hrs&&ex.start===start){skipped++;continue}
-        await db.doc('entries/'+id).set({date,start,hours:hrs,title:i.fields?.summary||i.key,cat:ex?.cat||'dev',project:'F2U',jira:i.key,jiraSynced:true,source:'jira',jiraWorklogId:String(x.id)});
+        const r=DaylogSync.planWorklog(E,{id:String(x.id),key:i.key,date,start,hours:hrs});
+        if(r.type==='skip'){skipped++;continue}
+        if(r.type==='check'){check++;syncMsg[r.entry.id]={ok:false,t:WHY[r.reason]+` (Jira: ${start} · ${h(hrs)} ชม.)`};continue}
+        if(r.type==='update'){await db.doc('entries/'+r.entry.id).update(r.patch);syncMsg[r.entry.id]={ok:true,t:'อัปเดตจาก Jira แล้ว'}}
+        else await db.doc('entries/'+r.id).set({date,start,hours:hrs,title:i.fields?.summary||i.key,cat:'dev',project:'F2U',jira:i.key,jiraSynced:true,source:'jira',jiraWorklogId:String(x.id)});
         added++;
       }
     }
-    if(!J.length&&lastRaw)jMsg='ไม่พบการ์ด · raw: '+lastRaw;else jMsg=`ดึง ${J.length} ใบ · เข้าคิวใหม่ ${queued}${closed?` · ปิด ${closed} (Done ใน Jira)`:''} · worklog ${fmtDay(sel)}: เพิ่ม/อัปเดต ${added} · มีอยู่แล้ว ${skipped}`;
+    const extra=(check?` · ต้องตรวจ ${check}`:'')+(missing.length?` · ไม่พบใน Jira: ${missing.join(', ')}`:'');
+    if(!J.length&&lastRaw&&!extra&&!added&&!skipped)jMsg='ไม่พบการ์ด · raw: '+lastRaw;else jMsg=`ดึง ${J.length} ใบ · เข้าคิวใหม่ ${queued}${closed?` · ปิด ${closed} (Done ใน Jira)`:''} · worklog ${fmtDay(sel)}: เพิ่ม/อัปเดต ${added} · มีอยู่แล้ว ${skipped}${extra}`;
   }catch(e){
     const c=e&&e.code;
     jMsg=c==='jira_auth'?'เข้า Jira ไม่ได้: '+((e&&e.message)||'เช็ค api/.env หรือเชื่อมที่ /auth/jira'):
@@ -326,14 +333,16 @@ async function pushJira(e,hrs,start){
     if(wid)inputs.worklogId=wid; else if(e.title)inputs.comment=e.title;
     const r=await mcp.callTool(SRV,'executeWrite',{name:'addOrEditJiraIssueWorklog',cloudId:CLOUD,inputs});
     const p=unwrap(r.payload), id=String((p.data&&p.data.id)||p.id||wid||'');
-    await db.doc('entries/'+e.id).update({hours:hrs,start,jiraSynced:true,jiraWorklogId:id||null});
+    await db.doc('entries/'+e.id).update({hours:hrs,start,jiraSynced:true,jiraStale:false,jiraWorklogId:id||null});
     syncMsg[e.id]={ok:true,t:(wid?'อัปเดต':'สร้าง')+` worklog ใน Jira แล้ว (${tSpent(hrs)})`};
   }catch(err){
     const c=err&&err.code;
     if(c==='server_unavailable'||c==='upstream_error')syncMsg[e.id]={ok:false,t:'ไม่แน่ใจว่าส่งสำเร็จไหม — เช็คใน Jira ก่อนกดซ้ำ'};
     else if(c==='jira_auth')syncMsg[e.id]={ok:false,t:'เข้า Jira ไม่ได้: '+((err&&err.message)||'เช็ค api/.env หรือเชื่อมที่ /auth/jira')};
     else syncMsg[e.id]={ok:false,t:'ส่งเข้า Jira ไม่สำเร็จ: '+((err&&err.message)||c||'')};
-    try{await db.doc('entries/'+e.id).update({hours:hrs,start,jiraSynced:c==='not_found'?true:false})}catch(_){}
+    // Synced but no worklog id: sending again could create a second worklog, so flag it instead.
+    const noId=e.jiraSynced&&!e.jiraWorklogId;
+    try{await db.doc('entries/'+e.id).update({hours:hrs,start,jiraSynced:!!noId,jiraStale:!!noId})}catch(_){}
   }
   render();
 }
@@ -354,7 +363,7 @@ async function saveEdit(id){
   editId=null;
   const keyChanged=(e.jira||'')!==v.jira, timeChanged=v.date!==e.date||v.start!==(e.start||'')||v.hours!==+e.hours;
   if(keyChanged&&e.jiraSynced&&e.jira){
-    await write(()=>db.doc('entries/'+id).update({...v,jiraSynced:false,jiraWorklogId:null}));
+    await write(()=>db.doc('entries/'+id).update({...v,jiraSynced:false,jiraStale:false,jiraWorklogId:null}));
     syncMsg[id]={ok:false,t:`worklog เดิมที่ ${e.jira} ยังอยู่ใน Jira — ลบใน Jira เอง${v.jira?' แล้วกด "ส่งเข้า Jira" สำหรับ '+v.jira:''}`};render();return}
   if(v.jira&&e.jiraSynced&&timeChanged){
     await write(()=>db.doc('entries/'+id).update({date:v.date,cat:v.cat,title:v.title,project:v.project}));
@@ -448,7 +457,8 @@ function renderWeek(){
     }else $('#weekDay').innerHTML=allDays.map(d=>dayCell(d,false)).join('');
   }
   const pend=E.filter(e=>e.jira&&!e.jiraSynced).length;
-  $('#sync').textContent=pend?`รอส่งเข้า Jira ${pend} รายการ — กดปุ่ม "ส่งเข้า Jira" ที่รายการนั้น`:'';
+  const stale=E.filter(e=>e.jiraStale).length;
+  $('#sync').textContent=[pend?`รอส่งเข้า Jira ${pend} รายการ — กดปุ่ม "ส่งเข้า Jira" ที่รายการนั้น`:'',stale?`ต้องแก้ใน Jira ${stale} รายการ — แอปกับ Jira ไม่ตรงกัน`:''].filter(Boolean).join(' · ');
 }
 
 function go(d){sel=d;try{history.replaceState(null,'','#d'+d)}catch(e){}render()}
