@@ -300,7 +300,7 @@ async function pullJira(){
     if(!J.length&&lastRaw)jMsg='ไม่พบการ์ด · raw: '+lastRaw;else jMsg=`ดึง ${J.length} ใบ · เข้าคิวใหม่ ${queued}${closed?` · ปิด ${closed} (Done ใน Jira)`:''} · worklog ${fmtDay(sel)}: เพิ่ม/อัปเดต ${added} · มีอยู่แล้ว ${skipped}`;
   }catch(e){
     const c=e&&e.code;
-    jMsg=c==='jira_auth'?'Jira token ใช้ไม่ได้หรือหมดอายุ — แก้ JIRA_EMAIL / JIRA_API_TOKEN ใน api/.env แล้ว restart':
+    jMsg=c==='jira_auth'?'เข้า Jira ไม่ได้: '+((e&&e.message)||'เช็ค api/.env หรือเชื่อมที่ /auth/jira'):
       c==='server_not_connected'?'ยังไม่ได้เชื่อม Atlassian connector — เพิ่มที่ claude.ai Settings → Connectors':
       c==='needs_reauth'?'Atlassian connector หมดอายุ — reconnect ที่ claude.ai Settings → Connectors':
       c==='not_in_manifest'||c==='approval_required'?'ยังไม่ได้อนุญาตให้หน้านี้ใช้ Atlassian — กดดึงอีกครั้งแล้วกด Allow':
@@ -331,7 +331,7 @@ async function pushJira(e,hrs,start){
   }catch(err){
     const c=err&&err.code;
     if(c==='server_unavailable'||c==='upstream_error')syncMsg[e.id]={ok:false,t:'ไม่แน่ใจว่าส่งสำเร็จไหม — เช็คใน Jira ก่อนกดซ้ำ'};
-    else if(c==='jira_auth')syncMsg[e.id]={ok:false,t:'Jira token ใช้ไม่ได้หรือหมดอายุ — แก้ใน api/.env แล้ว restart'};
+    else if(c==='jira_auth')syncMsg[e.id]={ok:false,t:'เข้า Jira ไม่ได้: '+((err&&err.message)||'เช็ค api/.env หรือเชื่อมที่ /auth/jira')};
     else syncMsg[e.id]={ok:false,t:'ส่งเข้า Jira ไม่สำเร็จ: '+((err&&err.message)||c||'')};
     try{await db.doc('entries/'+e.id).update({hours:hrs,start,jiraSynced:c==='not_found'?true:false})}catch(_){}
   }

@@ -20,6 +20,23 @@ export class DbService implements OnModuleDestroy {
     this.db.exec(`CREATE TABLE IF NOT EXISTS docs (
       col TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL,
       PRIMARY KEY (col, id))`);
+    // Server-only key/value (e.g. Jira OAuth tokens) — never exposed through /api/db.
+    this.db.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at TEXT NOT NULL)`);
+  }
+
+  kvGet<T = unknown>(k: string): T | null {
+    const r = this.db.prepare('SELECT v FROM kv WHERE k = ?').get(k) as { v: string } | undefined;
+    return r ? (JSON.parse(r.v) as T) : null;
+  }
+
+  kvSet(k: string, v: unknown) {
+    this.db
+      .prepare(`INSERT INTO kv (k, v, updated_at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`)
+      .run(k, JSON.stringify(v), new Date().toISOString());
+  }
+
+  kvDelete(k: string) {
+    this.db.prepare('DELETE FROM kv WHERE k = ?').run(k);
   }
 
   onModuleDestroy() {

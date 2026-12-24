@@ -1,4 +1,5 @@
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import { JiraOAuthService } from './jira-oauth.service';
 
 const KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
 const NUM = /^\d+$/;
@@ -19,30 +20,39 @@ export interface WorklogInput {
 }
 
 /**
- * Jira Cloud REST v3 with an API token (Basic auth).
+ * Jira Cloud REST v3 — OAuth 2.0 (3LO) or an API token (Basic auth).
  * Errors come back as 502 { code, message } so the browser never mistakes them for "session expired".
- *   code jira_auth      → token wrong/expired (401)
+ *   code jira_auth      → not connected / token wrong or expired (401)
  *   code jira_error     → Jira refused the request (other 4xx, incl. 403 no permission)
  *   code upstream_error → Jira down / network — the write may or may not have happened
  */
 @Injectable()
 export class JiraService {
-  private get base() {
-    return `https://${process.env.JIRA_SITE || 'ff2u.atlassian.net'}`;
-  }
-  private get auth() {
-    const { JIRA_EMAIL, JIRA_API_TOKEN } = process.env;
+  constructor(private readonly oauth: JiraOAuthService) {}
+
+  /**
+   * Three ways to reach Jira, picked from api/.env:
+   *  - JIRA_OAUTH_CLIENT_ID set → OAuth 2.0 (3LO), Bearer via api.atlassian.com/ex/jira/<cloudId> (connect at /auth/jira)
+   *  - JIRA_CLOUD_ID set        → scoped API token, Basic via the same gateway
+   *  - otherwise                → classic API token, Basic via https://<site>
+   */
+  private async credentials(force = false): Promise<{ base: string; authorization: string }> {
+    if (JiraOAuthService.enabled()) return this.oauth.credentials(force);
+    const { JIRA_EMAIL, JIRA_API_TOKEN, JIRA_CLOUD_ID } = process.env;
     if (!JIRA_EMAIL || !JIRA_API_TOKEN) {
-      throw new HttpException({ code: 'jira_auth', message: 'JIRA_EMAIL / JIRA_API_TOKEN not set in api/.env' }, 502);
+      throw new HttpException({ code: 'jira_auth', message: 'ยังไม่ได้ตั้ง JIRA_EMAIL / JIRA_API_TOKEN ใน api/.env' }, 502);
     }
-    return 'Basic ' + Buffer.from(`${JIRA_EMAIL}:${JIRA_API_TOKEN}`).toString('base64');
+    return {
+      base: JIRA_CLOUD_ID ? `https://api.atlassian.com/ex/jira/${JIRA_CLOUD_ID}` : `https://${process.env.JIRA_SITE || 'ff2u.atlassian.net'}`,
+      authorization: 'Basic ' + Buffer.from(`${JIRA_EMAIL}:${JIRA_API_TOKEN}`).toString('base64'),
+    };
   }
 
-  private async call<T = any>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
-    const authorization = this.auth; // throws jira_auth if the token is missing
+  private async call<T = any>(path: string, init: RequestInit = {}, retry = true, authRetry = true): Promise<T> {
+    const { base, authorization } = await this.credentials(); // throws jira_auth when not configured / not connected
     let r: Response;
     try {
-      r = await fetch(this.base + path, {
+      r = await fetch(base + path, {
         ...init,
         headers: { Authorization: authorization, Accept: 'application/json', 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(20000),
@@ -53,7 +63,12 @@ export class JiraService {
     if (r.status === 429 && retry) {
       const s = Number(r.headers.get('retry-after')) || 2;
       await sleep(Math.min(s, 30) * 1000);
-      return this.call(path, init, false);
+      return this.call(path, init, false, authRetry);
+    }
+    // OAuth access token revoked/expired early: refresh once and retry (401 means Jira did nothing, so a retry is safe).
+    if (r.status === 401 && authRetry && JiraOAuthService.enabled()) {
+      await this.credentials(true);
+      return this.call(path, init, retry, false);
     }
     const text = await r.text();
     let body: any = null;
@@ -67,7 +82,8 @@ export class JiraService {
         [...(body?.errorMessages || []), ...Object.values(body?.errors || {})].join('; ') || text.slice(0, 300) || r.statusText;
       // 403 is usually "no permission on this issue", not a bad token — let Jira's message through.
       const code = r.status === 401 ? 'jira_auth' : r.status >= 500 ? 'upstream_error' : 'jira_error';
-      throw new HttpException({ code, message: `Jira ${r.status}: ${msg}` }, 502);
+      const hint = r.status === 401 ? (JiraOAuthService.enabled() ? ' — เชื่อม Jira ใหม่ที่ /auth/jira' : ' — แก้ token ใน api/.env แล้ว restart') : '';
+      throw new HttpException({ code, message: `Jira ${r.status}: ${msg}${hint}` }, 502);
     }
     return body as T;
   }

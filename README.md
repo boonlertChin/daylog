@@ -8,7 +8,7 @@ log time, reserve hours for Jira cards, see how full today / this week / this mo
 
 ```
 browser ── /api/db/*   ──► NestJS ──► SQLite (api/data/timesheet.db)
-        ── /api/jira/* ──► NestJS ──► Jira Cloud REST v3 (API token)
+        ── /api/jira/* ──► NestJS ──► Jira Cloud REST v3 (OAuth 2.0 or API token)
         ── /auth/*     ──► GitHub OAuth (allow-listed usernames)
 ```
 
@@ -20,8 +20,19 @@ browser ── /api/db/*   ──► NestJS ──► SQLite (api/data/timesheet
      - Homepage URL: `http://localhost:5173`
      - Callback URL: `http://localhost:5173/auth/github/callback`
      - copy Client ID / Client Secret; set `GITHUB_ALLOWED_USERS` to your GitHub username
-   - **Jira API token** — id.atlassian.com/manage-profile/security/api-tokens
-     → `JIRA_EMAIL`, `JIRA_API_TOKEN` (tokens expire — max 1 year; note the date)
+   - **Jira** — one of:
+     - **OAuth 2.0 (3LO)** — use this when your admin blocks API tokens.
+       developer.atlassian.com/console/myapps → *Create* → *OAuth 2.0 integration*
+       - *Permissions* → Jira API → add `read:jira-work`, `write:jira-work`, `read:jira-user`
+       - *Authorization* → callback URL `http://localhost:5173/auth/jira/callback`
+       - *Settings* → copy Client ID / Secret → `JIRA_OAUTH_CLIENT_ID`, `JIRA_OAUTH_CLIENT_SECRET`
+       - after the app is running, open `http://localhost:5173/auth/jira` once and accept.
+         Tokens are kept in SQLite (`kv` table) and refresh themselves; `/auth/jira/status` shows the state,
+         `/auth/jira/disconnect` forgets them. If your org restricts user-installed apps, an admin must approve it.
+     - **API token** — id.atlassian.com/manage-profile/security/api-tokens
+       → `JIRA_EMAIL`, `JIRA_API_TOKEN` (tokens expire — max 1 year; note the date)
+       - if your admin allows only **"Create API token with scopes"**: pick scopes `read:jira-work`, `write:jira-work`, `read:jira-user`,
+         and set `JIRA_CLOUD_ID` (from `https://<site>/_edge/tenant_info`) — requests then go through `api.atlassian.com/ex/jira/<cloudId>`
    - `SESSION_SECRET` — any long random string (`openssl rand -hex 32`)
 3. Import existing data (optional): `npm run import -- ../seed/export-YYYY-MM-DD.json`
 
@@ -61,7 +72,7 @@ so the app code is unchanged. Replace those calls with plain `fetch` whenever co
 | GET | `/api/jira/issue/:key/worklog?startedAfter=&startedBefore=` | worklogs (ms epoch) |
 | POST / PUT | `/api/jira/issue/:key/worklog[/:id]` | `{timeSpent, started, comment}` — comment sent as ADF |
 
-Jira errors return `502 {code, message}`: `jira_auth` (token), `jira_error` (Jira refused), `upstream_error` (network/5xx — a write may or may not have landed; check Jira before retrying).
+Jira errors return `502 {code, message}`: `jira_auth` (not connected / token), `jira_error` (Jira refused), `upstream_error` (network/5xx — a write may or may not have landed; check Jira before retrying).
 
 ## License
 
