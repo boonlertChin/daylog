@@ -152,7 +152,7 @@ button:disabled{opacity:.5;cursor:default}
       <select class="w2" name="cat" aria-label="หมวด"><option value="meeting">Meeting</option><option value="dev">Dev</option><option value="poc">POC / Presales</option><option value="internal">Internal</option><option value="travel">เดินทาง</option></select>
       <input class="w4" name="title" placeholder="ทำอะไร" required aria-label="ชื่อรายการ">
       <input name="project" placeholder="Project" aria-label="โปรเจกต์" list="projList">
-      <input name="jira" placeholder="FF2U-123" aria-label="Jira key">
+      <input name="jira" placeholder="F2U-123" aria-label="Jira key">
       <button class="w6" type="submit">บันทึก</button>
     </form>
   </section>
@@ -167,7 +167,7 @@ button:disabled{opacity:.5;cursor:default}
       <input class="w2" name="due" type="date" aria-label="กำหนดเสร็จ">
       <select class="w2" name="pri" aria-label="ความสำคัญ"><option value="1">ด่วน</option><option value="2" selected>ปกติ</option><option value="3">รอได้</option></select>
       <input name="project" placeholder="Project" aria-label="โปรเจกต์">
-      <input name="jira" placeholder="FF2U-123" aria-label="Jira key">
+      <input name="jira" placeholder="F2U-123" aria-label="Jira key">
       <button class="w6" type="submit">เพิ่มเข้าคิว</button>
     </form>
   </section>
@@ -247,7 +247,7 @@ function renderJira(){
   $('#jstat').textContent=jMsg;
 }
 
-const SRV='Atlassian MCP', CLOUD='ff2u.atlassian.net';
+const SRV='Atlassian MCP', CLOUD='ff2u2.atlassian.net';
 const unwrap=p=>{if(typeof p==='string'){try{p=JSON.parse(p)}catch(e){return{}}}return p||{}};
 let lastRaw='';
 const keep=(r,res)=>{try{lastRaw=JSON.stringify(res&&res.payload!==undefined?res.payload:res).slice(0,600)}catch(e){lastRaw=String(res).slice(0,600)}return r};
@@ -268,7 +268,7 @@ async function pullJira(){
     J=issuesOf(r0).map(i=>({key:i.key,summary:i.fields?.summary||i.summary||'',status:i.fields?.status?.name||i.status?.name||i.status||'',due:i.fields?.duedate||i.duedate||''}));
     let closed=0, queued=0;
     for(const i of J){const ex=T.find(t=>t.jira===i.key);
-      if(!ex){await db.doc('tasks/'+i.key).set({title:i.summary,est:2,due:i.due||'',pri:2,project:'FF2U',jira:i.key,status:'todo',plan:'',res:{},jiraStatus:i.status,source:'jira'});queued++}
+      if(!ex){await db.doc('tasks/'+i.key).set({title:i.summary,est:2,due:i.due||'',pri:2,project:'F2U',jira:i.key,status:'todo',plan:'',res:{},jiraStatus:i.status,source:'jira'});queued++}
       else if(ex.status!=='done'&&(ex.jiraStatus!==i.status||ex.title!==i.summary)){await db.doc('tasks/'+ex.id).update({jiraStatus:i.status,title:i.summary})}}
     const openJ=T.filter(t=>t.jira&&t.status!=='done');
     if(openJ.length){
@@ -293,7 +293,7 @@ async function pullJira(){
         const dup=!ex&&E.find(e=>(e.jiraWorklogId&&e.jiraWorklogId===String(x.id))||e.jira===i.key&&e.date===date&&e.start===start&&Math.abs((+e.hours||0)-hrs)<0.01);
         if(dup){skipped++;continue}
         if(ex&&ex.hours===hrs&&ex.start===start){skipped++;continue}
-        await db.doc('entries/'+id).set({date,start,hours:hrs,title:i.fields?.summary||i.key,cat:ex?.cat||'dev',project:'FF2U',jira:i.key,jiraSynced:true,source:'jira',jiraWorklogId:String(x.id)});
+        await db.doc('entries/'+id).set({date,start,hours:hrs,title:i.fields?.summary||i.key,cat:ex?.cat||'dev',project:'F2U',jira:i.key,jiraSynced:true,source:'jira',jiraWorklogId:String(x.id)});
         added++;
       }
     }
@@ -488,7 +488,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
     write(()=>db.doc('tasks/'+d.done).update({status:'done',doneDate:sel,keepOpen:false})).then(()=>toast(`${verb}แล้ว: ${(t&&(t.jira||t.title))||''}`,()=>db.doc('tasks/'+d.done).update(prev)))}
   if(d.res){const i=J.find(x=>x.key===d.res);if(!i)return;const sel2=document.querySelector(`select[data-hrs="${CSS.escape(d.res)}"]`);const est=+(sel2&&sel2.value)||1;
     const old=T.find(x=>x.id===d.res);
-    write(()=>db.doc('tasks/'+d.res).set({title:i.summary,est,due:i.due||'',pri:old?.pri||2,project:'FF2U',jira:i.key,status:'todo',plan:'',res:Object.assign(old?resOf(old):{},{[sel]:est}),jiraStatus:i.status,source:'jira'}));}
+    write(()=>db.doc('tasks/'+d.res).set({title:i.summary,est,due:i.due||'',pri:old?.pri||2,project:'F2U',jira:i.key,status:'todo',plan:'',res:Object.assign(old?resOf(old):{},{[sel]:est}),jiraStatus:i.status,source:'jira'}));}
 });
 window.addEventListener('hashchange',()=>{const s=location.hash.slice(1);if(/^d\d{4}-\d\d-\d\d$/.test(s)&&s.slice(1)!==sel){sel=s.slice(1);render()}});
 render();

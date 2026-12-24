@@ -80,7 +80,7 @@ export class JiraOAuthService {
       signal: AbortSignal.timeout(20000),
     });
     const sites = ((await r.json().catch(() => [])) as { id: string; url: string }[]) || [];
-    const want = (process.env.JIRA_SITE || 'ff2u.atlassian.net').toLowerCase();
+    const want = (process.env.JIRA_SITE || 'ff2u2.atlassian.net').toLowerCase();
     const site = sites.find((s) => s.url.toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '') === want);
     if (!site) {
       throw authErr(`token นี้เข้า ${want} ไม่ได้ (เข้าได้: ${sites.map((s) => s.url).join(', ') || 'ไม่มี'}) — admin อาจยังไม่อนุมัติแอป`);

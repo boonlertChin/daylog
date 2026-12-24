@@ -43,7 +43,7 @@ export class JiraService {
       throw new HttpException({ code: 'jira_auth', message: 'ยังไม่ได้ตั้ง JIRA_EMAIL / JIRA_API_TOKEN ใน api/.env' }, 502);
     }
     return {
-      base: JIRA_CLOUD_ID ? `https://api.atlassian.com/ex/jira/${JIRA_CLOUD_ID}` : `https://${process.env.JIRA_SITE || 'ff2u.atlassian.net'}`,
+      base: JIRA_CLOUD_ID ? `https://api.atlassian.com/ex/jira/${JIRA_CLOUD_ID}` : `https://${process.env.JIRA_SITE || 'ff2u2.atlassian.net'}`,
       authorization: 'Basic ' + Buffer.from(`${JIRA_EMAIL}:${JIRA_API_TOKEN}`).toString('base64'),
     };
   }
