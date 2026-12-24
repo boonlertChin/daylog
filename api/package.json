@@ -5,6 +5,7 @@
     "build": "nest build",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main.js",
+    "test": "rm -rf dist-test && tsc -p tsconfig.json --outDir dist-test && node --test test/*.test.js",
     "import": "nest build && node dist/scripts/import.js"
   },
   "dependencies": {

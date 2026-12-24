@@ -3,6 +3,9 @@
   "private": true,
   "description": "Personal timesheet synced with Jira worklogs, with a daily work queue and capacity planner.",
   "license": "MIT",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "setup": "npm --prefix api install && npm --prefix web install",
     "dev:api": "npm --prefix api run start:dev",

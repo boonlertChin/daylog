@@ -54,6 +54,12 @@ NODE_ENV=production npm start   # serves web/dist + API on :PORT
 Set `GITHUB_CALLBACK_URL=https://<host>/auth/github/callback` (and the same in the OAuth App).
 SQLite is a file: host it where the disk persists (your machine, a VM, or Azure App Service with `DB_PATH=/home/data/timesheet.db`), not on serverless.
 
+## Deploy (Railway)
+
+`railway.json` sets the build, start and healthcheck. Mount a volume at `/data` and set `DB_PATH=/data/timesheet.db`,
+`NODE_ENV=production` and the variables from `api/.env.example` with production callback URLs.
+Back up with the download link at the bottom of the page (`/api/export`; tokens are not included).
+
 ## How the frontend talks to the backend
 
 The page was first built as a Claude artifact and called `claude.use('db')` and `claude.use('mcp')`.

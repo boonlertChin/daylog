@@ -22,6 +22,7 @@ export class DbService implements OnModuleDestroy {
       PRIMARY KEY (col, id))`);
     // Server-only key/value (e.g. Jira OAuth tokens) — never exposed through /api/db.
     this.db.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at TEXT NOT NULL)`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, data TEXT NOT NULL, expires INTEGER NOT NULL)`);
   }
 
   kvGet<T = unknown>(k: string): T | null {
@@ -37,6 +38,22 @@ export class DbService implements OnModuleDestroy {
 
   kvDelete(k: string) {
     this.db.prepare('DELETE FROM kv WHERE k = ?').run(k);
+  }
+
+  sessionGet<T>(sid: string): T | null {
+    const r = this.db.prepare('SELECT data FROM sessions WHERE sid = ? AND expires > ?').get(sid, Date.now()) as { data: string } | undefined;
+    return r ? (JSON.parse(r.data) as T) : null;
+  }
+
+  sessionSet(sid: string, data: unknown, expires: number) {
+    this.db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
+    this.db
+      .prepare(`INSERT INTO sessions (sid, data, expires) VALUES (?, ?, ?) ON CONFLICT (sid) DO UPDATE SET data = excluded.data, expires = excluded.expires`)
+      .run(sid, JSON.stringify(data), expires);
+  }
+
+  sessionDelete(sid: string) {
+    this.db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid);
   }
 
   onModuleDestroy() {

@@ -7,6 +7,8 @@ import express from 'express';
 import session from 'express-session';
 import passport from 'passport';
 import { AppModule } from './app.module';
+import { DbService } from './db/db.service';
+import { SqliteSessionStore } from './db/session.store';
 
 async function bootstrap() {
   for (const k of ['SESSION_SECRET', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'GITHUB_ALLOWED_USERS']) {
@@ -17,6 +19,7 @@ async function bootstrap() {
   app.set('trust proxy', 1);
   app.use(
     session({
+      store: new SqliteSessionStore(app.get(DbService)),
       secret: process.env.SESSION_SECRET!,
       resave: false,
       saveUninitialized: false,

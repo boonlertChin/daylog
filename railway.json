@@ -1,0 +1,12 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "npm --prefix api ci --include=dev && npm --prefix web ci --include=dev && npm run build"
+  },
+  "deploy": {
+    "startCommand": "npm start",
+    "healthcheckPath": "/auth/me",
+    "restartPolicyType": "ON_FAILURE"
+  }
+}
