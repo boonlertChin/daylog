@@ -6,5 +6,5 @@
 - Timezone is fixed to +07:00 in the UI code; day capacity is 8 h (`CAP`).
 - Never write real Jira worklogs while testing unless the user asks. Never commit `api/.env` or `seed/`.
 - Data model:
-  - entries: {date, start, hours, title, cat(meeting|dev|poc|internal|travel), project, jira, jiraSynced, jiraWorklogId, source}
+  - entries: {date, start, hours, title, cat(meeting|dev|poc|internal|travel|leave), project, jira, jiraSynced, jiraWorklogId, source}
   - tasks: {title, est, due, pri, project, jira, status(todo|done), res{date:hours}, jiraStatus, jiraDone, keepOpen, doneDate, source}

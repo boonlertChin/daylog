@@ -107,6 +107,12 @@ button:disabled{opacity:.5;cursor:default}
 .more{font-size:12px;color:var(--mute);padding-left:4px}
 .efm{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .efm input,.efm select{min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:14px;padding:0 8px;width:100%}
+.cats{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.cats label{position:relative;cursor:pointer}
+.cats input[type=radio]{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0;margin:0}
+.cats span{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);font-size:14px}
+.cats input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
+.cats input:focus-visible+span{outline:2px solid var(--coral);outline-offset:2px}
 .efm .w{grid-column:1/-1}.efm .ea{grid-column:1/-1;display:flex;gap:6px}.efm .ea button{min-height:38px;font-size:14px}
 @media(max-width:600px){.efm{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .rc{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
@@ -150,7 +156,7 @@ button:disabled{opacity:.5;cursor:default}
       <input class="w2" name="date" type="date" required aria-label="วันที่">
       <input name="start" type="time" aria-label="เวลาเริ่ม">
       <input name="hours" type="number" step="0.25" min="0.25" placeholder="ชม." required aria-label="ชั่วโมง">
-      <select class="w2" name="cat" aria-label="หมวด"><option value="meeting">Meeting</option><option value="dev">Dev</option><option value="poc">POC / Presales</option><option value="internal">Internal</option><option value="travel">เดินทาง</option></select>
+      <div class="w6" id="catAdd"></div>
       <input class="w4" name="title" placeholder="ทำอะไร" required aria-label="ชื่อรายการ">
       <input name="project" placeholder="Project" aria-label="โปรเจกต์" list="projList">
       <input name="jira" placeholder="F2U-123" aria-label="Jira key">
@@ -197,7 +203,9 @@ const monday=s=>{const d=parse(s);const w=(d.getDay()+6)%7;d.setDate(d.getDate()
 const DAYS=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
 const fmtDay=s=>{const d=parse(s);return DAYS[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)};
 const h=n=>String(Math.round(n*100)/100);
-const CATS={meeting:'Meeting',dev:'Dev',poc:'POC',internal:'Internal',travel:'เดินทาง'};
+const CATS={meeting:'Meeting',dev:'Dev',poc:'POC',internal:'Internal',travel:'เดินทาง',leave:'ลา'};
+// Buttons instead of a <select>: the native dropdown does not show up in screen captures.
+const catPick=(name,cur)=>`<div class="cats" role="radiogroup" aria-label="หมวด">${Object.entries(CATS).map(([k,v])=>`<label><input type="radio" name="${name}" value="${k}"${cur===k?' checked':''}><span>${v}</span></label>`).join('')}</div>`;
 let sel=iso(new Date()), E=[], T=[], db=null;
 try{const s=location.hash.slice(1);if(/^d\d{4}-\d\d-\d\d$/.test(s))sel=s.slice(1)}catch(e){}
 const DW=()=>sel===iso(new Date())?'วันนี้':' '+fmtDay(sel);
@@ -230,7 +238,7 @@ function render(){
   $('#free').innerHTML=`<span class="pre">${free>=0?'ว่าง':'เกิน'}</span> ${h(Math.abs(free))} ชม.`;
   $('#freeLbl').textContent=free>=0?(isNow?'ยังรับงานได้':fmtDay(sel))+' (จาก '+CAP+' ชม.)':(isNow?'วันนี้':fmtDay(sel))+' เต็มแล้ว';
   $('#top').classList.toggle('over',free<0);
-  $('#entries').innerHTML=day.length?day.map(e=>`<li class="${counted(e)?'':'nc'}"><span class="t">${esc(e.start||'–')}</span><div><div>${esc(e.title)}</div><div class="sub"><span class="tag">${esc(CATS[e.cat]||e.cat)}</span>${e.project?`<span class="tag">${esc(e.project)}</span>`:''}${e.jira?`<span class="tag jira">${esc(e.jira)}</span>`:''}${e.jira?(e.jiraStale?'<span class="tag due">ต้องแก้ใน Jira</span>':e.jiraSynced?'<span class="tag ok">ซิงค์แล้ว</span>':'<span class="tag">รอซิงค์</span>'):''}</div>${editId===e.id?`<div class="efm"><input type="date" id="edD" value="${esc(e.date)}" aria-label="วันที่"><input type="time" id="edS" value="${esc(e.start||'')}" aria-label="เวลาเริ่ม"><input type="number" id="edH" step="0.25" min="0.25" value="${esc(e.hours)}" aria-label="ชั่วโมง"><select id="edC" aria-label="หมวด">${Object.entries(CATS).map(([k,v])=>`<option value="${k}"${e.cat===k?' selected':''}>${v}</option>`).join('')}</select><input id="edT" class="w" value="${esc(e.title)}" aria-label="ชื่อรายการ"><input id="edP" value="${esc(e.project||'')}" placeholder="Project" aria-label="Project" list="projList"><input id="edJ" value="${esc(e.jira||'')}" placeholder="Jira key" aria-label="Jira key"><div class="ea"><button data-save="${esc(e.id)}">บันทึก</button><button data-cancel="1">ยกเลิก</button></div></div>`:(e.jira&&!e.jiraSynced?`<div class="acts"><button data-push="${esc(e.id)}">ส่งเข้า Jira</button></div>`:'')}${syncMsg[e.id]?`<div class="sub" style="color:${syncMsg[e.id].ok?'var(--meet)':'var(--coral)'}">${esc(syncMsg[e.id].t)}</div>`:''}</div><div class="rc"><span class="h">${h(+e.hours||0)} ชม.</span>${editId===e.id?'':`<div class="ra"><button data-edit="${esc(e.id)}" aria-label="แก้ไขรายการ" title="แก้ไข">✏️</button><button data-del="${esc(e.id)}" aria-label="ลบรายการ" title="ลบ">ลบ</button></div>`}</div></li>`).join(''):'<li class="empty" style="display:block">ยังไม่มีรายการ — กด + เพิ่ม หรือสั่ง Claude</li>';
+  $('#entries').innerHTML=day.length?day.map(e=>`<li class="${counted(e)?'':'nc'}"><span class="t">${esc(e.start||'–')}</span><div><div>${esc(e.title)}</div><div class="sub"><span class="tag">${esc(CATS[e.cat]||e.cat)}</span>${e.project?`<span class="tag">${esc(e.project)}</span>`:''}${e.jira?`<span class="tag jira">${esc(e.jira)}</span>`:''}${e.jira?(e.jiraStale?'<span class="tag due">ต้องแก้ใน Jira</span>':e.jiraSynced?'<span class="tag ok">ซิงค์แล้ว</span>':'<span class="tag">รอซิงค์</span>'):''}</div>${editId===e.id?`<div class="efm"><input type="date" id="edD" value="${esc(e.date)}" aria-label="วันที่"><input type="time" id="edS" value="${esc(e.start||'')}" aria-label="เวลาเริ่ม"><input type="number" id="edH" step="0.25" min="0.25" value="${esc(e.hours)}" aria-label="ชั่วโมง">${catPick('edC',e.cat)}<input id="edT" class="w" value="${esc(e.title)}" aria-label="ชื่อรายการ"><input id="edP" value="${esc(e.project||'')}" placeholder="Project" aria-label="Project" list="projList"><input id="edJ" value="${esc(e.jira||'')}" placeholder="Jira key" aria-label="Jira key"><div class="ea"><button data-save="${esc(e.id)}">บันทึก</button><button data-cancel="1">ยกเลิก</button></div></div>`:(e.jira&&!e.jiraSynced?`<div class="acts"><button data-push="${esc(e.id)}">ส่งเข้า Jira</button></div>`:'')}${syncMsg[e.id]?`<div class="sub" style="color:${syncMsg[e.id].ok?'var(--meet)':'var(--coral)'}">${esc(syncMsg[e.id].t)}</div>`:''}</div><div class="rc"><span class="h">${h(+e.hours||0)} ชม.</span>${editId===e.id?'':`<div class="ra"><button data-edit="${esc(e.id)}" aria-label="แก้ไขรายการ" title="แก้ไข">✏️</button><button data-del="${esc(e.id)}" aria-label="ลบรายการ" title="ลบ">ลบ</button></div>`}</div></li>`).join(''):'<li class="empty" style="display:block">ยังไม่มีรายการ — กด + เพิ่ม หรือสั่ง Claude</li>';
   const rank=t=>isUsed(t)?3:isToday(t)?0:carryFrom(t)?1:2;
   const open=T.filter(t=>t.status!=='done').sort((a,b)=>rank(a)-rank(b)||(a.due||'9').localeCompare(b.due||'9')||(+a.pri||2)-(+b.pri||2));
   const hsel=(id,def)=>`<select data-hrs="${esc(id)}" aria-label="ชั่วโมง" style="min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px">${[0.5,1,2,3,4,6,8].map(v=>`<option value="${v}"${v===def?' selected':''}>${v} ชม.</option>`).join('')}</select>`;
@@ -359,7 +367,7 @@ async function logTask(id){
 }
 async function saveEdit(id){
   const e=E.find(x=>x.id===id);if(!e)return;
-  const v={date:$('#edD').value||e.date,start:$('#edS').value||'',hours:+$('#edH').value,cat:$('#edC').value,title:$('#edT').value.trim()||e.title,project:$('#edP').value.trim(),jira:$('#edJ').value.trim().toUpperCase()};
+  const v={date:$('#edD').value||e.date,start:$('#edS').value||'',hours:+$('#edH').value,cat:document.querySelector('input[name="edC"]:checked')?.value||e.cat,title:$('#edT').value.trim()||e.title,project:$('#edP').value.trim(),jira:$('#edJ').value.trim().toUpperCase()};
   if(!(v.hours>0))return;
   editId=null;
   const keyChanged=(e.jira||'')!==v.jira, timeChanged=v.date!==e.date||v.start!==(e.start||'')||v.hours!==+e.hours;
@@ -464,6 +472,7 @@ function renderWeek(){
 
 function go(d){sel=d;try{history.replaceState(null,'','#d'+d)}catch(e){}render()}
 $('#prev').onclick=()=>go(addD(sel,-1));$('#next').onclick=()=>go(addD(sel,1));$('#today').onclick=()=>go(iso(new Date()));
+$('#catAdd').innerHTML=catPick('cat','meeting');
 $('#addE').onclick=()=>{const f=$('#fE');f.hidden=!f.hidden;f.elements.date.value=sel;if(!f.hidden)f.elements.title.focus()};
 $('#addT').onclick=()=>{const f=$('#fT');f.hidden=!f.hidden;if(!f.hidden)f.elements.title.focus()};
 const say=t=>$('#status').textContent=t;
