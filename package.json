@@ -13,5 +13,8 @@
     "build": "npm --prefix web run build && npm --prefix api run build",
     "start": "npm --prefix api run start:prod",
     "import": "npm --prefix api run import --"
+  },
+  "devDependencies": {
+    "railway": "^3.26.0"
   }
 }
