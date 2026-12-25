@@ -105,6 +105,14 @@ button:disabled{opacity:.5;cursor:default}
 .dgrid:has(.mini){grid-template-columns:repeat(5,minmax(0,1fr))}
 .dcol.mini{padding:8px;gap:4px;cursor:pointer;min-height:150px}.dcol.mini .chip{font-size:12px;padding:4px 6px}.dcol.mini .ct2{-webkit-line-clamp:1}
 .more{font-size:12px;color:var(--mute);padding-left:4px}
+.dcol.sun{position:relative}
+.dcol.tabbed{position:relative;border-top-right-radius:0;border-color:var(--g)}
+.tab{position:absolute;top:-19px;right:-3px;width:52px;height:20px;fill:light-dark(#f4f9f5,#16261f);stroke:var(--g);stroke-width:2;pointer-events:none}
+.tab path{fill:none}.tab path.bg{fill:light-dark(#f4f9f5,#16261f);stroke:none}
+.tabbed header span{margin-right:24px}
+.dcol header .delsun{position:absolute;top:-5px;right:4px;width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:50%;background:light-dark(#dbe6df,#2c4438);color:var(--mute);font-size:18px;line-height:22px}
+.dcol header .delsun:hover{background:#d93025;color:#fff}
+.dgrid:has(.tabbed):not(:has(.mini)){margin-top:20px}
 .dgrid.dgrid{grid-template-columns:36px repeat(5,minmax(0,1fr))}
 .dgrid.dgrid.sunon{grid-template-columns:repeat(6,minmax(0,1fr))}
 .addsun{align-self:center;justify-self:center;width:36px;min-height:36px;padding:0;border-radius:50%;font-size:20px;line-height:1;color:#2f7cf6}
@@ -224,7 +232,8 @@ const isToday=t=>estOn(t)>0;
 const loggedOn=(t,d=sel)=>t.jira?E.filter(e=>e.jira===t.jira&&e.date===d&&counted(e)).reduce((s,e)=>s+(+e.hours||0),0):0;
 const loggedAll=t=>t.jira?E.filter(e=>e.jira===t.jira&&counted(e)).reduce((s,e)=>s+(+e.hours||0),0):0;
 const left=t=>Math.max(0,estOn(t)-loggedOn(t));
-const sunShown=d=>d===sel||E.some(e=>e.date===d)||(d>=iso(new Date())&&T.some(t=>t.status!=='done'&&estOn(t,d)>loggedOn(t,d)));
+const sunHas=d=>E.some(e=>e.date===d)||(d>=iso(new Date())&&T.some(t=>t.status!=='done'&&estOn(t,d)>loggedOn(t,d)));
+const sunShown=d=>d===sel||sunHas(d);
 const isUsed=t=>isToday(t)&&!!t.jira&&loggedOn(t)>=estOn(t);
 const body=(t,o)=>{const b=JSON.parse(JSON.stringify(Object.assign({},t,o)));delete b.id;return b};
 const carryFrom=t=>{if(isToday(t))return'';const ds=Object.keys(resOf(t)).filter(d=>d<sel&&resOf(t)[d]>0).sort();return ds.length?ds[ds.length-1]:''};
@@ -390,7 +399,7 @@ async function saveEdit(id){
   await write(()=>db.doc('entries/'+id).update(v));render();
 }
 $('#pull').onclick=pullJira;
-$('#weekDay').addEventListener('click',ev=>{const c=ev.target.closest('[data-go]');if(c&&rng==='month')go(c.dataset.go)});
+$('#weekDay').addEventListener('click',ev=>{if(ev.target.closest('button'))return;const c=ev.target.closest('[data-go]');if(c&&rng==='month')go(c.dataset.go)});
 
 let toastTimer=null, undoFn=null;
 function toast(msg,undo){$('#toastT').textContent=msg;undoFn=undo;const t=$('#toast');t.style.display='flex';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.style.display='none';undoFn=null},10000)}
@@ -469,10 +478,10 @@ function renderWeek(){
       if(d>=todayS)T.filter(t=>t.status!=='done').forEach(t=>{const v=Math.max(0,estOn(t,d)-loggedOn(t,d));if(v>0){const k=t.jira||'#task:'+t.id;const g=G[k]=G[k]||{key:t.jira||'',title:t.title,cat:'dev',log:0,res:0};g.res+=v}});
       return Object.values(G).sort((a,b)=>(b.key?1:0)-(a.key?1:0)||(b.log+b.res)-(a.log+a.res))};
     const chip=g=>{const kind=g.res&&!g.log?'res':g.cat==='meeting'?'meet':g.key?'work':'other';return`<div class="chip ${kind}"><div class="ct2">${g.key?`<b>${esc(g.key)}</b> `:''}${esc(g.title)}</div><div class="hr">${g.log?h(g.log):''}${g.res?`<span class="rsv">${g.log?' ':''}+${h(g.res)}</span>`:''}</div></div>`};
-    const dayCell=(d,compact)=>{const pl=logD[d]+(resD[d]||0), fr=CAP-pl, sun=isSun(d), past=d<todayS, it=items(d);
+    const dayCell=(d,compact)=>{const tabbed=isSun(d)&&!sunHas(d);const pl=logD[d]+(resD[d]||0), fr=CAP-pl, sun=isSun(d), past=d<todayS, it=items(d);
       const show=compact?it.slice(0,3):it;
       const chips=show.length?show.map(chip).join('')+(compact&&it.length>3?`<div class="more">+${it.length-3} รายการ</div>`:''):'<div class="empty">—</div>';
-      return`<section class="dcol ${d===sel?'sel':''} ${!sun&&pl>CAP?'over':''} ${sun?'sun':''} ${compact?'mini':''}" data-go="${d}"><header><b>${esc(compact?String(parse(d).getDate()):fmtDay(d))}</b><span>${h(pl)}${sun?' ชม.':'/'+CAP}</span></header><div class="dbar"><i style="width:${Math.min(100,logD[d]/CAP*100)}%"></i><i class="r" style="width:${Math.max(0,Math.min(100-logD[d]/CAP*100,(resD[d]||0)/CAP*100))}%"></i></div>${chips}<footer>${past?`ลงไป ${h(logD[d])} ชม.`:sun?`นอกเวลา ${h(pl)} ชม.`:fr>=0?`ว่าง ${h(fr)} ชม.`:`<span style="color:var(--coral)">เกิน ${h(-fr)} ชม.</span>`}</footer></section>`};
+      return`<section class="dcol ${d===sel?'sel':''} ${!sun&&pl>CAP?'over':''} ${sun?'sun':''} ${compact?'mini':''} ${tabbed?'tabbed':''}" data-go="${d}">${tabbed?'<svg class="tab" viewBox="0 0 52 20" aria-hidden="true"><path class="bg" d="M0 17C7 17 8 15 11 11L15 5C17 2 20 1 24 1H43C48 1 51 4 51 9V20H0Z"/><path d="M0 17C7 17 8 15 11 11L15 5C17 2 20 1 24 1H43C48 1 51 4 51 9V20"/></svg>':''}<header><b>${esc(compact?String(parse(d).getDate()):fmtDay(d))}</b><span>${h(pl)}${sun?' ชม.':'/'+CAP}${tabbed?`<button type="button" class="delsun" data-unsun="${d}" title="ลบการ์ดวันอาทิตย์" aria-label="ลบการ์ด ${esc(fmtDay(d))}">×</button>`:''}</span></header><div class="dbar"><i style="width:${Math.min(100,logD[d]/CAP*100)}%"></i><i class="r" style="width:${Math.max(0,Math.min(100-logD[d]/CAP*100,(resD[d]||0)/CAP*100))}%"></i></div>${chips}<footer>${past?`ลงไป ${h(logD[d])} ชม.`:sun?`นอกเวลา ${h(pl)} ชม.`:fr>=0?`ว่าง ${h(fr)} ชม.`:`<span style="color:var(--coral)">เกิน ${h(-fr)} ชม.</span>`}</footer></section>`};
     // Leftmost slot of each week: the Sunday card, or a button that opens one.
     const compact=rng==='month';
     const anySun=allDays.some(isSun);
@@ -503,6 +512,7 @@ $('#fT').onsubmit=ev=>{ev.preventDefault();const f=ev.target,v=Object.fromEntrie
   write(()=>db.collection('tasks').add(doc)).then(()=>{f.reset();f.hidden=true})};
 document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.del){const e=E.find(x=>x.id===d.del);if(e&&e.jira&&e.jiraSynced&&!b.dataset.sure){b.dataset.sure=1;b.textContent='ยืนยันลบ';b.title='ลบใน app เท่านั้น — worklog ใน Jira ยังอยู่';syncMsg[e.id]={ok:false,t:'ลบใน app เท่านั้น worklog ใน Jira ยังอยู่ — กด "ยืนยันลบ" อีกครั้ง'};const sub=b.closest('li')&&b.closest('li').querySelector('div');if(sub){const n=document.createElement('div');n.className='sub';n.style.color='var(--coral)';n.textContent=syncMsg[e.id].t;sub.appendChild(n)}delete syncMsg[e.id];return}write(()=>db.doc('entries/'+d.del).delete())}
+  if(d.unsun){const f=$('#fE');if(f.elements.date.value===d.unsun)f.hidden=true;go(addD(d.unsun,1));return}
   if(d.sun){go(d.sun);const f=$('#fE');f.hidden=false;f.elements.date.value=d.sun;f.scrollIntoView({block:'center'});f.elements.title.focus({preventScroll:true});return}
   if(d.rng){rng=d.rng;try{localStorage.setItem('ts_rng',rng)}catch(e){}renderWeek();return}
   if(d.shift){const n=+d.shift;if(rng==='month'){const x=parse(sel);x.setDate(1);x.setMonth(x.getMonth()+n);go(iso(x))}else go(addD(sel,7*n));return}
