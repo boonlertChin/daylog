@@ -105,6 +105,9 @@ button:disabled{opacity:.5;cursor:default}
 .dgrid:has(.mini){grid-template-columns:repeat(5,minmax(0,1fr))}
 .dcol.mini{padding:8px;gap:4px;cursor:pointer;min-height:150px}.dcol.mini .chip{font-size:12px;padding:4px 6px}.dcol.mini .ct2{-webkit-line-clamp:1}
 .more{font-size:12px;color:var(--mute);padding-left:4px}
+.dgrid.dgrid{grid-template-columns:36px repeat(5,minmax(0,1fr))}
+.dgrid.dgrid.sunon{grid-template-columns:repeat(6,minmax(0,1fr))}
+.addsun{align-self:center;justify-self:center;width:36px;min-height:36px;padding:0;border-radius:50%;font-size:20px;line-height:1;color:#2f7cf6}
 .efm{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .efm input,.efm select{min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:14px;padding:0 8px;width:100%}
 .cats{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
@@ -127,6 +130,7 @@ button:disabled{opacity:.5;cursor:default}
 .top .status{margin-top:4px;min-height:0}
 @media(max-width:900px){.dgrid:has(.mini){grid-template-columns:repeat(5,minmax(120px,1fr));overflow-x:auto}.mh{display:block}}
 @media(max-width:900px){.dgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.dgrid.dgrid:has(.mini){grid-template-columns:36px repeat(5,minmax(120px,1fr))}.dgrid.dgrid.sunon:has(.mini){grid-template-columns:repeat(6,minmax(120px,1fr))}.dgrid.dgrid:not(:has(.mini)){grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.gauge{grid-template-columns:minmax(0,1fr)}.verdict{text-align:left}form{grid-template-columns:repeat(2,minmax(0,1fr))}form .w4{grid-column:1/-1}table{font-size:13px}th,td{padding:8px 6px}}
 @media(prefers-reduced-motion:reduce){.bar span{transition:none}}
@@ -200,6 +204,10 @@ const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const addD=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
 const monday=s=>{const d=parse(s);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return iso(d)};
+// Sunday work belongs to the week that starts the next day. A Sunday adds hours but no capacity.
+const isSun=s=>parse(s).getDay()===0;
+const weekOf=s=>monday(isSun(s)?addD(s,1):s);
+const capOf=s=>isSun(s)?0:CAP;
 const DAYS=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
 const fmtDay=s=>{const d=parse(s);return DAYS[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)};
 const h=n=>String(Math.round(n*100)/100);
@@ -216,6 +224,7 @@ const isToday=t=>estOn(t)>0;
 const loggedOn=(t,d=sel)=>t.jira?E.filter(e=>e.jira===t.jira&&e.date===d&&counted(e)).reduce((s,e)=>s+(+e.hours||0),0):0;
 const loggedAll=t=>t.jira?E.filter(e=>e.jira===t.jira&&counted(e)).reduce((s,e)=>s+(+e.hours||0),0):0;
 const left=t=>Math.max(0,estOn(t)-loggedOn(t));
+const sunShown=d=>d===sel||E.some(e=>e.date===d)||(d>=iso(new Date())&&T.some(t=>t.status!=='done'&&estOn(t,d)>loggedOn(t,d)));
 const isUsed=t=>isToday(t)&&!!t.jira&&loggedOn(t)>=estOn(t);
 const body=(t,o)=>{const b=JSON.parse(JSON.stringify(Object.assign({},t,o)));delete b.id;return b};
 const carryFrom=t=>{if(isToday(t))return'';const ds=Object.keys(resOf(t)).filter(d=>d<sel&&resOf(t)[d]>0).sort();return ds.length?ds[ds.length-1]:''};
@@ -235,9 +244,10 @@ function render(){
   const pc=v=>(v/scale*100)+'%';
   $('#bar').innerHTML=`<span class="m" style="width:${pc(m)}"></span><span class="w" style="width:${pc(w)}"></span><span class="p" style="width:${pc(p)}"></span>`;
   $('#lgM').textContent=h(m);$('#lgW').textContent=h(w);$('#lgP').textContent=h(p);
-  $('#free').innerHTML=`<span class="pre">${free>=0?'ว่าง':'เกิน'}</span> ${h(Math.abs(free))} ชม.`;
-  $('#freeLbl').textContent=free>=0?(isNow?'ยังรับงานได้':fmtDay(sel))+' (จาก '+CAP+' ชม.)':(isNow?'วันนี้':fmtDay(sel))+' เต็มแล้ว';
-  $('#top').classList.toggle('over',free<0);
+  const sun=isSun(sel);
+  $('#free').innerHTML=`<span class="pre">${sun?'ลงไว้':free>=0?'ว่าง':'เกิน'}</span> ${h(Math.abs(sun?used:free))} ชม.`;
+  $('#freeLbl').textContent=sun?(isNow?'วันนี้':fmtDay(sel))+' เป็นวันอาทิตย์ (นอกเวลา)':free>=0?(isNow?'ยังรับงานได้':fmtDay(sel))+' (จาก '+CAP+' ชม.)':(isNow?'วันนี้':fmtDay(sel))+' เต็มแล้ว';
+  $('#top').classList.toggle('over',!sun&&free<0);
   $('#entries').innerHTML=day.length?day.map(e=>`<li class="${counted(e)?'':'nc'}"><span class="t">${esc(e.start||'–')}</span><div><div>${esc(e.title)}</div><div class="sub"><span class="tag">${esc(CATS[e.cat]||e.cat)}</span>${e.project?`<span class="tag">${esc(e.project)}</span>`:''}${e.jira?`<span class="tag jira">${esc(e.jira)}</span>`:''}${e.jira?(e.jiraStale?'<span class="tag due">ต้องแก้ใน Jira</span>':e.jiraSynced?'<span class="tag ok">ซิงค์แล้ว</span>':'<span class="tag">รอซิงค์</span>'):''}</div>${editId===e.id?`<div class="efm"><input type="date" id="edD" value="${esc(e.date)}" aria-label="วันที่"><input type="time" id="edS" value="${esc(e.start||'')}" aria-label="เวลาเริ่ม"><input type="number" id="edH" step="0.25" min="0.25" value="${esc(e.hours)}" aria-label="ชั่วโมง">${catPick('edC',e.cat)}<input id="edT" class="w" value="${esc(e.title)}" aria-label="ชื่อรายการ"><input id="edP" value="${esc(e.project||'')}" placeholder="Project" aria-label="Project" list="projList"><input id="edJ" value="${esc(e.jira||'')}" placeholder="Jira key" aria-label="Jira key"><div class="ea"><button data-save="${esc(e.id)}">บันทึก</button><button data-cancel="1">ยกเลิก</button></div></div>`:(e.jira&&!e.jiraSynced?`<div class="acts"><button data-push="${esc(e.id)}">ส่งเข้า Jira</button></div>`:'')}${syncMsg[e.id]?`<div class="sub" style="color:${syncMsg[e.id].ok?'var(--meet)':'var(--coral)'}">${esc(syncMsg[e.id].t)}</div>`:''}</div><div class="rc"><span class="h">${h(+e.hours||0)} ชม.</span>${editId===e.id?'':`<div class="ra"><button data-edit="${esc(e.id)}" aria-label="แก้ไขรายการ" title="แก้ไข">✏️</button><button data-del="${esc(e.id)}" aria-label="ลบรายการ" title="ลบ">ลบ</button></div>`}</div></li>`).join(''):'<li class="empty" style="display:block">ยังไม่มีรายการ — กด + เพิ่ม หรือสั่ง Claude</li>';
   const rank=t=>isUsed(t)?3:isToday(t)?0:carryFrom(t)?1:2;
   const open=T.filter(t=>t.status!=='done').sort((a,b)=>rank(a)-rank(b)||(a.due||'9').localeCompare(b.due||'9')||(+a.pri||2)-(+b.pri||2));
@@ -399,16 +409,20 @@ function renderWeek(){
   const todayS=iso(new Date());
   const TH=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
   // columns: each = {label, days[]}
-  let cols;
+  let cols,rows;
   if(rng==='month'){
     const d0=parse(sel), y=d0.getFullYear(), m=d0.getMonth(), first=new Date(y,m,1), last=new Date(y,m+1,0);
     const wd=[];for(let d=new Date(first);d<=last;d.setDate(d.getDate()+1)){const k=d.getDay();if(k>0&&k<6)wd.push(iso(d))}
     const W={};wd.forEach(d=>{const mo=monday(d);(W[mo]=W[mo]||[]).push(d)});
-    cols=Object.keys(W).sort().map(mo=>{const ds=W[mo];const a=parse(ds[0]),b=parse(ds[ds.length-1]);return{label:a.getDate()+'–'+b.getDate()+'/'+(m+1),days:ds}});
+    // Every Sunday of the month gets a row, even with no weekday of this month after it.
+    for(let d=new Date(first);d<=last;d.setDate(d.getDate()+1)){if(d.getDay()!==0)continue;const k=iso(d),mo=weekOf(k);W[mo]=W[mo]||[];if(sunShown(k))W[mo].unshift(k)}
+    rows=Object.keys(W).sort().map(mo=>({mo,days:W[mo]}));
+    cols=rows.filter(r=>r.days.length).map(({days:ds})=>{const a=parse(ds[0]),b=parse(ds[ds.length-1]);return{label:(ds.length>1?a.getDate()+'–':'')+b.getDate()+'/'+(m+1),days:ds}});
     $('#weekTitle').textContent='เดือน '+TH[m]+' '+(y+543);
   }else{
-    const mon=monday(sel);cols=[0,1,2,3,4].map(i=>{const d=addD(mon,i);return{label:fmtDay(d),days:[d]}});
-    $('#weekTitle').textContent='สัปดาห์ '+cols[0].label+' – '+cols[4].label;
+    const mon=weekOf(sel),sd=addD(mon,-1);rows=[{mo:mon}];
+    cols=(sunShown(sd)?[-1,0,1,2,3,4]:[0,1,2,3,4]).map(i=>{const d=addD(mon,i);return{label:fmtDay(d),days:[d]}});
+    $('#weekTitle').textContent='สัปดาห์ '+cols[0].label+' – '+cols[cols.length-1].label;
   }
   const allDays=cols.flatMap(c=>c.days);
   const isSelCol=c=>c.days.includes(sel);
@@ -419,8 +433,8 @@ function renderWeek(){
   const tot=cols.map(c=>sum(c.days.map(d=>logD[d])));
   const resv=cols.map(c=>c.days.every(d=>d<todayS)?null:sum(c.days.map(d=>resD[d])));
   const plan=cols.map((c,i)=>tot[i]+(resv[i]||0));
-  const cap=cols.map(c=>CAP*c.days.length);
-  const free=cols.map(c=>c.days.every(d=>d<todayS)?null:sum(c.days.filter(d=>d>=todayS).map(d=>CAP-logD[d]-(resD[d]||0))));
+  const cap=cols.map(c=>sum(c.days.map(capOf)));
+  const free=cols.map(c=>{const ds=c.days.filter(d=>d>=todayS&&!isSun(d));return ds.length?sum(ds.map(d=>CAP-logD[d]-(resD[d]||0))):null});
   const td=(v,i,cls='')=>`<td class="${cls} ${isSelCol(cols[i])?'today':''}">${v}</td>`;
   const lbl=wv==='card'?'การ์ด / งาน':'Project / หมวด';
   const head=`<thead><tr><th>${lbl}</th>${cols.map(c=>`<th class="${isSelCol(c)?'today':''}">${esc(c.label)}</th>`).join('')}<th>รวม</th></tr></thead>`;
@@ -455,15 +469,18 @@ function renderWeek(){
       if(d>=todayS)T.filter(t=>t.status!=='done').forEach(t=>{const v=Math.max(0,estOn(t,d)-loggedOn(t,d));if(v>0){const k=t.jira||'#task:'+t.id;const g=G[k]=G[k]||{key:t.jira||'',title:t.title,cat:'dev',log:0,res:0};g.res+=v}});
       return Object.values(G).sort((a,b)=>(b.key?1:0)-(a.key?1:0)||(b.log+b.res)-(a.log+a.res))};
     const chip=g=>{const kind=g.res&&!g.log?'res':g.cat==='meeting'?'meet':g.key?'work':'other';return`<div class="chip ${kind}"><div class="ct2">${g.key?`<b>${esc(g.key)}</b> `:''}${esc(g.title)}</div><div class="hr">${g.log?h(g.log):''}${g.res?`<span class="rsv">${g.log?' ':''}+${h(g.res)}</span>`:''}</div></div>`};
-    const dayCell=(d,compact)=>{const pl=logD[d]+(resD[d]||0), fr=CAP-pl, past=d<todayS, it=items(d);
+    const dayCell=(d,compact)=>{const pl=logD[d]+(resD[d]||0), fr=CAP-pl, sun=isSun(d), past=d<todayS, it=items(d);
       const show=compact?it.slice(0,3):it;
       const chips=show.length?show.map(chip).join('')+(compact&&it.length>3?`<div class="more">+${it.length-3} รายการ</div>`:''):'<div class="empty">—</div>';
-      return`<section class="dcol ${d===sel?'sel':''} ${pl>CAP?'over':''} ${compact?'mini':''}" data-go="${d}"><header><b>${esc(compact?String(parse(d).getDate()):fmtDay(d))}</b><span>${h(pl)}/${CAP}</span></header><div class="dbar"><i style="width:${Math.min(100,logD[d]/CAP*100)}%"></i><i class="r" style="width:${Math.max(0,Math.min(100-logD[d]/CAP*100,(resD[d]||0)/CAP*100))}%"></i></div>${chips}<footer>${past?`ลงไป ${h(logD[d])} ชม.`:fr>=0?`ว่าง ${h(fr)} ชม.`:`<span style="color:var(--coral)">เกิน ${h(-fr)} ชม.</span>`}</footer></section>`};
-    if(rng==='month'){
-      const hdr=['จ.','อ.','พ.','พฤ.','ศ.'].map(x=>`<div class="mh">${x}</div>`).join('');
-      const cells=cols.map(c=>{const mo=monday(c.days[0]);return[0,1,2,3,4].map(k=>{const d=addD(mo,k);return c.days.includes(d)?dayCell(d,true):'<div></div>'}).join('')}).join('');
-      $('#weekDay').innerHTML=hdr+cells;
-    }else $('#weekDay').innerHTML=allDays.map(d=>dayCell(d,false)).join('');
+      return`<section class="dcol ${d===sel?'sel':''} ${!sun&&pl>CAP?'over':''} ${sun?'sun':''} ${compact?'mini':''}" data-go="${d}"><header><b>${esc(compact?String(parse(d).getDate()):fmtDay(d))}</b><span>${h(pl)}${sun?' ชม.':'/'+CAP}</span></header><div class="dbar"><i style="width:${Math.min(100,logD[d]/CAP*100)}%"></i><i class="r" style="width:${Math.max(0,Math.min(100-logD[d]/CAP*100,(resD[d]||0)/CAP*100))}%"></i></div>${chips}<footer>${past?`ลงไป ${h(logD[d])} ชม.`:sun?`นอกเวลา ${h(pl)} ชม.`:fr>=0?`ว่าง ${h(fr)} ชม.`:`<span style="color:var(--coral)">เกิน ${h(-fr)} ชม.</span>`}</footer></section>`};
+    // Leftmost slot of each week: the Sunday card, or a button that opens one.
+    const compact=rng==='month';
+    const anySun=allDays.some(isSun);
+    const slot=mo=>{const d=addD(mo,-1);if(compact&&d.slice(0,7)!==sel.slice(0,7))return'<div></div>';
+      return allDays.includes(d)?dayCell(d,compact):`<button type="button" class="addsun" data-sun="${d}" title="เพิ่มวันอาทิตย์ ${esc(fmtDay(d))}" aria-label="เพิ่มวันอาทิตย์ ${esc(fmtDay(d))}">+</button>`};
+    $('#weekDay').classList.toggle('sunon',anySun);
+    const hdr=compact?[anySun?'อา.':'','จ.','อ.','พ.','พฤ.','ศ.'].map(x=>`<div class="mh">${x}</div>`).join(''):'';
+    $('#weekDay').innerHTML=hdr+rows.map(({mo})=>slot(mo)+[0,1,2,3,4].map(k=>{const d=addD(mo,k);return allDays.includes(d)?dayCell(d,compact):'<div></div>'}).join('')).join('');
   }
   const pend=E.filter(e=>e.jira&&!e.jiraSynced).length;
   const stale=E.filter(e=>e.jiraStale).length;
@@ -486,6 +503,7 @@ $('#fT').onsubmit=ev=>{ev.preventDefault();const f=ev.target,v=Object.fromEntrie
   write(()=>db.collection('tasks').add(doc)).then(()=>{f.reset();f.hidden=true})};
 document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.del){const e=E.find(x=>x.id===d.del);if(e&&e.jira&&e.jiraSynced&&!b.dataset.sure){b.dataset.sure=1;b.textContent='ยืนยันลบ';b.title='ลบใน app เท่านั้น — worklog ใน Jira ยังอยู่';syncMsg[e.id]={ok:false,t:'ลบใน app เท่านั้น worklog ใน Jira ยังอยู่ — กด "ยืนยันลบ" อีกครั้ง'};const sub=b.closest('li')&&b.closest('li').querySelector('div');if(sub){const n=document.createElement('div');n.className='sub';n.style.color='var(--coral)';n.textContent=syncMsg[e.id].t;sub.appendChild(n)}delete syncMsg[e.id];return}write(()=>db.doc('entries/'+d.del).delete())}
+  if(d.sun){go(d.sun);const f=$('#fE');f.hidden=false;f.elements.date.value=d.sun;f.scrollIntoView({block:'center'});f.elements.title.focus({preventScroll:true});return}
   if(d.rng){rng=d.rng;try{localStorage.setItem('ts_rng',rng)}catch(e){}renderWeek();return}
   if(d.shift){const n=+d.shift;if(rng==='month'){const x=parse(sel);x.setDate(1);x.setMonth(x.getMonth()+n);go(iso(x))}else go(addD(sel,7*n));return}
   if(b.closest('[data-go]')&&!b.dataset.go){}
