@@ -203,7 +203,7 @@ dialog fieldset{border:0;margin:0 0 18px;padding:0}dialog legend{font-weight:600
   <div class="status" id="status">กำลังโหลด…</div>
 </div></header>
 <div class="focus" id="focus" hidden><div class="wrap">
-  <div class="fx"><img class="fgif" id="fcGif" alt="ภาพเคลื่อนไหวช่วงพัก" referrerpolicy="no-referrer" hidden><div class="fclock num" id="fcClock"></div><div class="fwhat"><b id="fcTitle"></b><small id="fcInfo"></small></div><div class="fbtns" id="fcBtns"></div></div>
+  <div class="fx"><img class="fgif" id="fcGif" alt="ภาพเคลื่อนไหวช่วงพัก" hidden><div class="fclock num" id="fcClock"></div><div class="fwhat"><b id="fcTitle"></b><small id="fcInfo"></small></div><div class="fbtns" id="fcBtns"></div></div>
   <div class="fprog"><i id="fcProg"></i></div>
 </div></div>
 <div id="toast" role="status" aria-live="polite" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#14201c;color:#e6f5c8;padding:10px 14px;border-radius:12px;display:none;gap:10px;align-items:center;z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:calc(100vw - 24px)"><span id="toastT"></span><button id="toastU" style="background:#e6f5c8;color:#00463c;border:0;min-height:36px">เลิกทำ</button></div>
@@ -551,8 +551,8 @@ $('#pull').onclick=pullJira;
 const TITLE=document.title, FC=DaylogFocus, SND=DaylogSound;
 const mins=ms=>Math.round(ms/60000), hm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
 const mmss=ms=>{const s=Math.ceil(ms/1000);return pad(Math.floor(s/60))+':'+pad(s%60)};
-const REST_GIF='https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3dDB5N3Z1dTBrd3Jra2ZxY3F2cTh3dGoweHMzcmlnNHloazBveTZqcSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/ln1uFRpWcS98T5D4Xf/giphy.gif';
-// Loaded on the first break only. If Giphy is unreachable the image stays hidden and the timer is unaffected.
+const REST_GIF='/break.gif';
+// Loaded on the first break only. If it cannot load, the image stays hidden and the timer is unaffected.
 function restGif(on){const g=$('#fcGif');if(on&&!g.src){g.onload=()=>{g.hidden=ses?.phase!=='break'};g.onerror=()=>{g.hidden=true;g.removeAttribute('src')};g.src=REST_GIF}g.hidden=!(on&&g.complete&&g.naturalWidth)}
 const keepFocus=()=>{try{ses?localStorage.setItem(FKEY,JSON.stringify(ses)):localStorage.removeItem(FKEY)}catch(e){}};
 function renderFocus(){
