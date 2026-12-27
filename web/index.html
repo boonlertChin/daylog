@@ -151,6 +151,16 @@ button:disabled{opacity:.5;cursor:default}
 /* Dim the label, not the whole button or card, so the tooltip stays readable. */
 [data-tip]:disabled{opacity:1;color:color-mix(in srgb,var(--ink) 45%,transparent)}
 .list li.used:has([data-tip]:hover,[data-tip]:focus-visible){opacity:1}
+.det{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:14px}
+.det .dh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mute)}
+.det .dh button{min-height:30px;padding:0 10px;font-size:13px}.det a{color:light-dark(#1a5fd0,#7fb0ff)}
+.det .db{padding:4px 12px;max-height:320px;overflow:auto;overflow-wrap:anywhere}
+.det .db p{margin:6px 0}.det .db h4{margin:12px 0 4px;font-size:15px}.det .db ul,.det .db ol{margin:6px 0;padding-left:22px}
+.det .db li{display:list-item;padding:0;border:0}.det .db li p{margin:2px 0}
+.det .db pre{overflow:auto;padding:8px;border-radius:8px;background:var(--card);font-size:13px}
+.det .db blockquote{margin:8px 0;padding:2px 12px;border-left:3px solid var(--line)}
+.det .db table{width:auto}.det .db th,.det .db td{padding:4px 8px;text-align:left;border:1px solid var(--line);white-space:normal}
+.list li.used:has(.det){opacity:1}
 .recs{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;font-size:13px;color:var(--mute);align-items:center}
 .recs .tag{margin:0;white-space:normal;border-radius:10px;font-variant-numeric:tabular-nums}
 .list li.plan,.list li.now{padding:12px;border-left:4px solid var(--meet);border-radius:10px;margin:6px 0;background:light-dark(#e6f5ec,#15302a)}
@@ -261,6 +271,7 @@ dialog fieldset{border:0;margin:0 0 18px;padding:0}dialog legend{font-weight:600
 <script src="/sync.js"></script>
 <script src="/focus.js"></script>
 <script src="/merge.js"></script>
+<script src="/adf.js"></script>
 <script src="/sound.js"></script>
 <script>
 {
@@ -302,6 +313,16 @@ const carryFrom=t=>{if(isToday(t))return'';const ds=Object.keys(resOf(t)).filter
 let wv='proj',rng='week';try{wv=localStorage.getItem('ts_wv')||'proj';rng=localStorage.getItem('ts_rng')||'week'}catch(e){}
 let J=[], jMsg='', jAuth=false, editId=null, logId=null; const syncMsg={};
 const focusTip=t=>ses?'กำลังโฟกัสงานอื่นอยู่ — กด "จบและลงเวลา" ที่แถบด้านบนก่อน'.replace(/"/g,'&quot;'):(isToday(t)?'จับเวลาเป็นรอบ':'จองวันนี้ให้ตามชั่วโมงที่เลือก แล้วเริ่มจับเวลา')+' โฟกัส 25 + พัก 5 นาที = 0.5 ชม. จบแล้วตรวจชั่วโมงก่อนบันทึก'+(t.jira?' · ยังไม่เข้า Jira จนกว่าจะกดส่งเอง':'');
+// Card details read live from Jira: one fetch per card while this page is open, kept in memory only, never saved.
+const DET={};
+// Attributes for buttons that would take a card out of the plan: off while that card is in focus.
+const BUSY_TIP='กำลังโฟกัสงานนี้อยู่ — จบหรือทิ้งรอบนี้ก่อน';
+const lockable=(t,tip,cls='')=>{const busy=ses&&ses.taskId===t.id, x=busy?BUSY_TIP:tip;return(cls?` class="${cls}"`:'')+(x?` data-tip="${x}" aria-description="${x}"`:'')+(busy?' disabled':'')};
+const DET_TIP='อ่านรายละเอียดการ์ดจาก Jira ตรงนี้ · ดึงมาแสดงเท่านั้น ไม่เก็บลงฐานข้อมูล';
+const detBtn=t=>t.jira?`<button data-det="${esc(t.jira)}" class="tipr" data-tip="${DET_TIP}" aria-description="${DET_TIP}" aria-expanded="${!!DET[t.jira]?.open}">${DET[t.jira]?.open?'ปิดรายละเอียด':'รายละเอียด'}</button>`:'';
+const detHtml=t=>{const x=t.jira&&DET[t.jira];if(!x||!x.open)return'';
+  const st=x.loading?'กำลังดึงจาก Jira…':x.err?`<span style="color:var(--coral)">${esc(x.err)}</span>${x.auth?JCON:''}`:'ดึงเมื่อ '+hm(x.at);
+  return`<div class="det"><div class="dh"><span>${st}</span>${x.loading?'':`<button data-detre="${esc(t.jira)}">ดึงใหม่</button>`}<a href="https://${CLOUD}/browse/${encodeURIComponent(t.jira)}" target="_blank" rel="noopener noreferrer">เปิดใน Jira ↗</a></div>${x.at?`<div class="db" data-detbody="${esc(t.jira)}">${x.html||'<p>การ์ดนี้ไม่มีรายละเอียด</p>'}</div>`:''}</div>`};
 const pushing=new Set();
 // First entry id → its group, for entries on the day shown. Not while one of them is being edited or sent.
 const mergeGroups=day=>Object.fromEntries(DaylogMerge.groups(day).filter(g=>!g.some(e=>e.id===editId||pushing.has(e.id))).map(g=>[g[0].id,g]));
@@ -336,14 +357,16 @@ function render(){
   const rank=t=>isUsed(t)?3:isToday(t)?0:carryFrom(t)?1:2;
   const open=T.filter(t=>t.status!=='done').sort((a,b)=>rank(a)-rank(b)||(a.due||'9').localeCompare(b.due||'9')||(+a.pri||2)-(+b.pri||2));
   const hsel=(id,def)=>`<select data-hrs="${esc(id)}" aria-label="ชั่วโมง" style="min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px">${[0.5,1,2,3,4,6,8].map(v=>`<option value="${v}"${v===def?' selected':''}>${v} ชม.</option>`).join('')}</select>`;
+  const detTop=Object.fromEntries([...document.querySelectorAll('[data-detbody]')].map(b=>[b.dataset.detbody,b.scrollTop]));
   $('#queue').innerHTML=open.length?open.map(t=>{const late=t.due&&t.due<=sel, used=isUsed(t), today=isToday(t), cf=carryFrom(t), est=estOn(t), lg=loggedOn(t), all=loggedAll(t);
     const badge=used?'<span class="tag">✓ ลงเวลาครบแล้ว</span>':today?`<span class="tag ok">ทำ${DW()}</span>`:cf?`<span class="tag due">ค้างจาก ${esc(fmtDay(cf))}</span>`:'';
     const info=today&&t.jira?`<div class="sub">จอง ${h(est)} · ลงแล้ว ${h(lg)} · ${lg>est?`<b style="color:var(--coral)">เกินจอง ${h(lg-est)}</b>`:'เหลือ '+h(est-lg)}${all>lg?` · รวมทุกวัน ${h(all)}`:''}</div>`:cf&&t.jira?`<div class="sub">จอง ${h(estOn(t,cf))} · ลงไป ${h(loggedOn(t,cf))} ชม. วันนั้น · รวมทุกวัน ${h(all)} ชม.${t.jiraDone?'':' · ยังไม่ปิดใน Jira'}</div>`:'';
     const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(Math.floor(d.getMinutes()/15)*15)};
     const inp='min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px;padding:0 6px';
     const fbtn=!isNow?'':ses&&ses.taskId===t.id?'<span class="tag ok" style="align-self:center">กำลังโฟกัส</span>':`<button data-fstart="${esc(t.id)}" data-tip="${focusTip(t)}" aria-description="${focusTip(t)}"${ses?' disabled':''}>▶ เริ่มโฟกัส</button>`;
-    const acts=logId===t.id?`<input type="time" id="lgS" value="${nowHM()}" aria-label="เวลาเริ่ม" style="${inp}"><input type="number" id="lgH" step="0.25" min="0.25" value="${h(left(t)||est||1)}" aria-label="ชั่วโมง" style="${inp};width:80px"><button data-logsave="${esc(t.id)}">บันทึก${t.jira?' + Jira':''}</button><button data-logcancel="1">ยกเลิก</button>`:today?`${fbtn}${used?'':`<button data-log="${esc(t.id)}" data-tip="${logTip(t)}" aria-description="${logTip(t)}">ลงเวลาเอง</button>`}<button data-unplan="${esc(t.id)}" class="tipr" data-tip="${unplanTip()}" aria-description="${unplanTip()}">เอาออกจาก${DW()}</button>`:`${fbtn}${hsel(t.id,cf?Math.max(0.5,Math.min(8,estOn(t,cf)||2)):(+t.est||2))}<button data-plan="${esc(t.id)}">${cf?'ยกมา'+DW():'จอง'+DW()}</button>`;
-    return`<li class="${ses&&ses.taskId===t.id?'now':used?'used':today?'plan':cf?'carry':''}"><div><div>${esc(t.title)}</div><div class="sub">${badge}${t.due?`<span class="tag ${late?'due':''}">ส่ง ${esc(fmtDay(t.due))}</span>`:''}${+t.pri===1?'<span class="tag due">ด่วน</span>':''}${t.project?`<span class="tag">${esc(t.project)}</span>`:''}${t.jira?`<span class="tag jira">${esc(t.jira)}</span>`:''}${t.jiraDone?`<span class="tag ok">Done ใน Jira · ยังลงเวลาได้</span>`:t.jiraStatus?`<span class="tag">${esc(t.jiraStatus)}</span>`:''}</div>${info}<div class="acts">${acts}${logId===t.id?'':t.jira?`<button data-done="${esc(t.id)}"${today||isNow?' class="tipr"':''} data-tip="${HIDE_TIP}" aria-description="${HIDE_TIP}">ซ่อน</button>`:`<button data-done="${esc(t.id)}">เสร็จ</button><button data-tdel="${esc(t.id)}">ลบ</button>`}</div></div><span class="h">${today?h(est)+' ชม.':''}</span></li>`}).join(''):'<li class="empty" style="display:block">คิวว่าง</li>';
+    const acts=logId===t.id?`<input type="time" id="lgS" value="${nowHM()}" aria-label="เวลาเริ่ม" style="${inp}"><input type="number" id="lgH" step="0.25" min="0.25" value="${h(left(t)||est||1)}" aria-label="ชั่วโมง" style="${inp};width:80px"><button data-logsave="${esc(t.id)}">บันทึก${t.jira?' + Jira':''}</button><button data-logcancel="1">ยกเลิก</button>`:today?`${fbtn}${used?'':`<button data-log="${esc(t.id)}" data-tip="${logTip(t)}" aria-description="${logTip(t)}">ลงเวลาเอง</button>`}<button data-unplan="${esc(t.id)}"${lockable(t,unplanTip(),'tipr')}>เอาออกจาก${DW()}</button>`:`${fbtn}${hsel(t.id,cf?Math.max(0.5,Math.min(8,estOn(t,cf)||2)):(+t.est||2))}<button data-plan="${esc(t.id)}">${cf?'ยกมา'+DW():'จอง'+DW()}</button>`;
+    return`<li class="${ses&&ses.taskId===t.id?'now':used?'used':today?'plan':cf?'carry':''}"><div><div>${esc(t.title)}</div><div class="sub">${badge}${t.due?`<span class="tag ${late?'due':''}">ส่ง ${esc(fmtDay(t.due))}</span>`:''}${+t.pri===1?'<span class="tag due">ด่วน</span>':''}${t.project?`<span class="tag">${esc(t.project)}</span>`:''}${t.jira?`<span class="tag jira">${esc(t.jira)}</span>`:''}${t.jiraDone?`<span class="tag ok">Done ใน Jira · ยังลงเวลาได้</span>`:t.jiraStatus?`<span class="tag">${esc(t.jiraStatus)}</span>`:''}</div>${info}<div class="acts">${acts}${logId===t.id?'':t.jira?`${detBtn(t)}<button data-done="${esc(t.id)}"${lockable(t,HIDE_TIP,today||isNow?'tipr':'')}>ซ่อน</button>`:`<button data-done="${esc(t.id)}"${lockable(t,'','tipr')}>เสร็จ</button><button data-tdel="${esc(t.id)}"${lockable(t,'','tipr')}>ลบ</button>`}</div>${detHtml(t)}</div><span class="h">${today?h(est)+' ชม.':''}</span></li>`}).join(''):'<li class="empty" style="display:block">คิวว่าง</li>';
+  document.querySelectorAll('[data-detbody]').forEach(b=>{b.scrollTop=detTop[b.dataset.detbody]||0}); // the list is rebuilt every minute; keep the reading place
   renderWeek();
   renderJira();
   renderFocus();
@@ -468,6 +491,25 @@ async function logTask(id){
   try{ref=await db.collection('entries').add(doc)}catch(e){say('บันทึกไม่สำเร็จ: '+(e&&e.code||''));render();return}
   if(t.jira)await pushJira(Object.assign({id:ref.id},doc),hrs,start); else render();
 }
+/** Opens a card's details. Fetches only the first time, or when asked again with `force`. */
+async function openDetails(key,force){
+  const x=DET[key]=DET[key]||{};
+  x.open=true;
+  if(x.loading||(x.at&&!force)){render();return}
+  x.loading=true;x.err='';x.auth=false;render();
+  try{
+    if(!/^[A-Z][A-Z0-9_]*-\d+$/.test(key))throw{message:'Jira key ไม่ถูกต้อง'};
+    if(!await ensureMcp())throw{message:'เรียก Jira ไม่ได้'};
+    const res=await mcp.callTool(SRV,'searchJiraIssuesUsingJql',{cloudId:CLOUD,jql:`key in (${key})`,fields:['description'],maxResults:1});
+    const i=issuesOf(res).find(i=>i.key===key);
+    if(!i)throw{message:'ไม่พบการ์ดนี้ใน Jira หรือไม่มีสิทธิ์ดู'};
+    x.html=DaylogAdf.toHtml(i.fields?.description);x.at=Date.now();
+  }catch(e){
+    if(e&&e.code==='jira_auth'){const a=jiraAuthMsg(e);x.err=a.t;x.auth=a.auth}
+    else x.err='ดึงรายละเอียดไม่ได้: '+((e&&(e.message||e.code))||'error');
+  }
+  x.loading=false;render();
+}
 /** Merges the entries of one job into the first of them; the rounds stay listed on the card. */
 function mergeEntries(id){
   const g=mergeGroups(E.filter(e=>e.date===sel))[id];if(!g)return;
@@ -533,7 +575,8 @@ function focusAct(a,id){
   const now=Date.now();
   if(a==='start'){const t=T.find(x=>x.id===id);if(ses||!t)return;ses=FC.start(t,now);
     // Starting an unreserved card also reserves it for today, so the plan matches the work.
-    if(!estOn(t,iso(new Date(now)))&&sel===iso(new Date(now)))reserve(t)}
+    if(!estOn(t,iso(new Date(now)))&&sel===iso(new Date(now)))reserve(t);
+    if(t.jira)openDetails(t.jira)}
   else{if(!ses)return;FC.advance(ses,now);FC[a](ses,now)}
   keepFocus();render();
 }
@@ -698,6 +741,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
   if(b.closest('[data-go]')&&!b.dataset.go){}
   if(d.wv){wv=d.wv;try{localStorage.setItem('ts_wv',wv)}catch(e){}renderWeek();return}
   if(d.edit){editId=d.edit;render();return}
+  if(d.det){if(DET[d.det]?.open){DET[d.det].open=false;render()}else openDetails(d.det);return}
+  if(d.detre){openDetails(d.detre,true);return}
   if(d.merge){mergeEntries(d.merge);return}
   if(d.fstart){focusAct('start',d.fstart);return}
   if(d.fact){focusAct(d.fact);return}
