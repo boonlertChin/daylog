@@ -552,18 +552,28 @@ const TITLE=document.title, FC=DaylogFocus, SND=DaylogSound;
 const mins=ms=>Math.round(ms/60000), hm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
 const mmss=ms=>{const s=Math.ceil(ms/1000);return pad(Math.floor(s/60))+':'+pad(s%60)};
 const GIFS={work:['/focus.gif','ภาพเคลื่อนไหวช่วงโฟกัส'],break:['/break.gif','ภาพเคลื่อนไหวช่วงพัก']};
-// Swaps the image only when the phase changes. If it cannot load, it stays hidden and the timer is unaffected.
-function phaseGif(phase){
-  const g=$('#fcGif'), [src,alt]=GIFS[phase]||['',''];
-  if((g.dataset.src||'')===src)return;
-  g.dataset.src=src;g.alt=alt;
+// Swaps the image only when the phase or pause state changes. If it cannot load, it stays hidden and the timer is unaffected.
+function phaseGif(s){
+  const g=$('#fcGif'), [src,alt]=GIFS[s?.phase]||['',''], key=src&&src+(s.running?'':'#still');
+  if((g.dataset.key||'')===key)return;
+  g.dataset.key=key;g.alt=alt;
   if(!src){g.hidden=true;g.removeAttribute('src');return}
-  g.onload=()=>{g.hidden=false};g.onerror=()=>{g.hidden=true};g.src=src;
+  g.onload=()=>{g.hidden=false};g.onerror=()=>{g.hidden=true};
+  if(s.running){g.src=src;return}
+  // A GIF cannot be paused, so a paused timer shows its first frame instead.
+  const im=new Image();
+  im.onload=()=>{
+    if(g.dataset.key!==key)return;
+    const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;
+    c.getContext('2d').drawImage(im,0,0);g.src=c.toDataURL();
+  };
+  im.onerror=()=>{if(g.dataset.key===key)g.hidden=true};
+  im.src=src;
 }
 const keepFocus=()=>{try{ses?localStorage.setItem(FKEY,JSON.stringify(ses)):localStorage.removeItem(FKEY)}catch(e){}};
 function renderFocus(){
   $('#focus').hidden=!ses;
-  phaseGif(ses?.phase);
+  phaseGif(ses);
   if(!ses){document.title=TITLE;if($('#fcDlg').open)$('#fcDlg').close();return}
   const s=ses, b=(a,l,pri)=>`<button data-fact="${a}"${pri?' class="pri"':''}>${l}</button>`;
   $('#focus').className='focus '+s.phase;
