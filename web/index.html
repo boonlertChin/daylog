@@ -43,6 +43,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .over .verdict .num{color:var(--coral)}
 .cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px}
+.logged{background:light-dark(#f1f5f3,#17211d);border-radius:16px;padding:20px;margin-top:-20px}
+.logged button:not(.on,.pri){background:var(--bg)}
 h2{font-size:22px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .list{list-style:none;margin:0;padding:0}
 .list li{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
@@ -128,6 +130,7 @@ button:disabled{opacity:.5;cursor:default}
 .cats input:focus-visible+span{outline:2px solid var(--coral);outline-offset:2px}
 .efm .w{grid-column:1/-1}.efm .ea{grid-column:1/-1;display:flex;gap:6px}.efm .ea button{min-height:38px;font-size:14px}
 @media(max-width:600px){.efm{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:901px){.logged .efm,.logged form{grid-template-columns:repeat(2,minmax(0,1fr))}.logged form .w2{grid-column:auto}.logged form :is(.w4,.w6){grid-column:1/-1}}
 .rc{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .ra{display:flex;gap:4px}.ra button{min-height:32px;min-width:36px;padding:0 8px;font-size:13px}
 .top.band{padding-top:clamp(14px,2vw,24px);padding-bottom:clamp(12px,1.6vw,20px)}
@@ -141,7 +144,7 @@ button:disabled{opacity:.5;cursor:default}
 @media(max-width:900px){.dgrid:has(.mini){grid-template-columns:repeat(5,minmax(120px,1fr));overflow-x:auto}.mh{display:block}}
 @media(max-width:900px){.dgrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){.dgrid.dgrid:has(.mini){grid-template-columns:var(--sun,36px) repeat(5,minmax(120px,1fr)) var(--sat,36px)}.dgrid.sunon:has(.mini){--sun:minmax(120px,1fr)}.dgrid.saton:has(.mini){--sat:minmax(120px,1fr)}.dgrid.dgrid:not(:has(.mini)){grid-template-columns:minmax(0,1fr)}}
-@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}.logged{margin-top:0;padding:16px}}
 @media(max-width:600px){.gauge{grid-template-columns:minmax(0,1fr)}.verdict{text-align:left}form{grid-template-columns:repeat(2,minmax(0,1fr))}form .w4{grid-column:1/-1}table{font-size:13px}th,td{padding:8px 6px}}
 [data-tip]{position:relative}
 [data-tip]::after{content:attr(data-tip);position:absolute;left:0;bottom:calc(100% + 8px);z-index:4;width:max-content;max-width:min(270px,60vw);padding:8px 12px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.5;text-align:left;white-space:normal;box-shadow:0 4px 16px rgba(0,0,0,.25);pointer-events:none;visibility:hidden}
@@ -210,20 +213,6 @@ dialog fieldset{border:0;margin:0 0 18px;padding:0}dialog legend{font-weight:600
 
 <main class="band"><div class="wrap cols">
   <section>
-    <h2>ลงเวลาแล้ว <button id="addE">+ เพิ่ม</button></h2>
-    <ul class="list" id="entries"></ul>
-    <form id="fE" hidden>
-      <input class="w2" name="date" type="date" required aria-label="วันที่">
-      <input name="start" type="time" aria-label="เวลาเริ่ม">
-      <input name="hours" type="number" step="0.25" min="0.25" placeholder="ชม." required aria-label="ชั่วโมง">
-      <div class="w6" id="catAdd"></div>
-      <input class="w4" name="title" placeholder="ทำอะไร" required aria-label="ชื่อรายการ">
-      <input name="project" placeholder="Project" aria-label="โปรเจกต์" list="projList">
-      <input name="jira" placeholder="F2U-123" aria-label="Jira key">
-      <button class="w6" type="submit">บันทึก</button>
-    </form>
-  </section>
-  <section>
     <h2>คิวงาน <span style="display:flex;gap:6px"><button id="pull">ดึงจาก Jira</button><button id="addT">+ งาน</button></span></h2>
     <div style="display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin:-4px 0 4px"><label class="note" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="incTodo"> รวมการ์ด To Do</label><span class="note" id="jstat" style="margin:0"></span></div>
     <ul class="list q" id="queue"></ul>
@@ -236,6 +225,20 @@ dialog fieldset{border:0;margin:0 0 18px;padding:0}dialog legend{font-weight:600
       <input name="project" placeholder="Project" aria-label="โปรเจกต์">
       <input name="jira" placeholder="F2U-123" aria-label="Jira key">
       <button class="w6" type="submit">เพิ่มเข้าคิว</button>
+    </form>
+  </section>
+  <section class="logged">
+    <h2>ลงเวลาแล้ว <button id="addE">+ เพิ่ม</button></h2>
+    <ul class="list" id="entries"></ul>
+    <form id="fE" hidden>
+      <input class="w2" name="date" type="date" required aria-label="วันที่">
+      <input name="start" type="time" aria-label="เวลาเริ่ม">
+      <input name="hours" type="number" step="0.25" min="0.25" placeholder="ชม." required aria-label="ชั่วโมง">
+      <div class="w6" id="catAdd"></div>
+      <input class="w4" name="title" placeholder="ทำอะไร" required aria-label="ชื่อรายการ">
+      <input name="project" placeholder="Project" aria-label="โปรเจกต์" list="projList">
+      <input name="jira" placeholder="F2U-123" aria-label="Jira key">
+      <button class="w6" type="submit">บันทึก</button>
     </form>
   </section>
 </div></main>
